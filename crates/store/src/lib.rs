@@ -75,7 +75,8 @@ impl Store {
 
     /// 試み 1 つと、その job をみな残す。何度残しても同じ結果になる。
     ///
-    /// 終わった試みは、終わっていない頃の答えでは書き替えない（答えが前後して届いても、新しい方が残る）。
+    /// 欠けた答えで、前に残した物を消さない（GitHub は、古い run の step を先に消す）。終わった試みは、
+    /// 終わっていない頃の答えでも、job の無い答えでも書き替えない。
     pub async fn save(
         &self,
         repo: &RepoName,
@@ -91,7 +92,7 @@ impl Store {
              on conflict do update set
                status = excluded.status, conclusion = excluded.conclusion,
                started_at = excluded.started_at, updated_at = excluded.updated_at, ended_at = excluded.ended_at
-             where attempts.ended_at is null or excluded.ended_at is not null",
+             where attempts.ended_at is null or (excluded.ended_at is not null and ?15)",
         )
         .bind(attempt.run_id.cast_signed())
         .bind(attempt.number)
@@ -107,11 +108,12 @@ impl Store {
         .bind(seconds(attempt.started_at))
         .bind(seconds(attempt.updated_at))
         .bind(attempt.ended_at(jobs).map(seconds))
+        .bind(!jobs.is_empty())
         .execute(&mut *tx)
         .await?
         .rows_affected();
         if written > 0 {
-            replace_jobs(&mut tx, attempt, jobs).await?;
+            save_jobs(&mut tx, attempt, jobs).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -193,22 +195,20 @@ async fn repo_id(db: &mut SqliteConnection, repo: &RepoName) -> Result<i64, sqlx
         .await
 }
 
-async fn replace_jobs(
+async fn save_jobs(
     db: &mut SqliteConnection,
     attempt: &Attempt,
     jobs: &[Job],
 ) -> Result<(), sqlx::Error> {
     let run = attempt.run_id.cast_signed();
-    // step も一緒に消える（on delete cascade）。
-    sqlx::query("delete from jobs where run_id = ?1 and attempt = ?2")
-        .bind(run)
-        .bind(attempt.number)
-        .execute(&mut *db)
-        .await?;
     for job in jobs {
         sqlx::query(
             "insert into jobs(run_id, attempt, id, name, status, conclusion, created_at, started_at, completed_at, runner)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             on conflict do update set
+               name = excluded.name, status = excluded.status, conclusion = excluded.conclusion,
+               created_at = excluded.created_at, started_at = excluded.started_at,
+               completed_at = excluded.completed_at, runner = excluded.runner",
         )
         .bind(run)
         .bind(attempt.number)
@@ -222,6 +222,15 @@ async fn replace_jobs(
         .bind(&job.runner)
         .execute(&mut *db)
         .await?;
+        if job.steps.is_empty() {
+            continue;
+        }
+        sqlx::query("delete from steps where run_id = ?1 and attempt = ?2 and job = ?3")
+            .bind(run)
+            .bind(attempt.number)
+            .bind(job.id.cast_signed())
+            .execute(&mut *db)
+            .await?;
         for step in &job.steps {
             sqlx::query(
                 "insert into steps(run_id, attempt, job, number, name, status, conclusion, started_at, completed_at)

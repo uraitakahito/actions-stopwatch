@@ -6,6 +6,7 @@ use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
 use actions_stopwatch_store::Store;
+use sqlx::Connection;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -116,6 +117,42 @@ async fn running_attempt_is_replaced_when_it_ends_but_not_the_other_way() {
         let read = store.attempts(before.0.run_id).await.unwrap();
         assert_eq!(read, std::slice::from_ref(kept));
     }
+}
+
+/// 終わった試みを後から取り直した時、GitHub がもう持っていない物は、前に残した物を残す。
+#[tokio::test]
+async fn an_answer_with_less_does_not_erase_what_was_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("a.db")).await.unwrap();
+    let (done, jobs) = (attempt(1), vec![job(1, 1), job(2, 1)]);
+    let without_steps = jobs
+        .iter()
+        .cloned()
+        .map(|job| Job {
+            steps: Vec::new(),
+            ..job
+        })
+        .collect();
+    for answer in [jobs.clone(), without_steps, Vec::new()] {
+        store.save(&repo(), &done, &answer).await.unwrap();
+        let read = store.attempts(done.run_id).await.unwrap();
+        assert_eq!(read, [(done.clone(), jobs.clone())]);
+    }
+    // 終わりの時刻は読み返す型に無いので、表で見る（job が無い答えの updated_at に替わっていないか）。
+    store.close().await;
+    let mut db = sqlx::SqliteConnection::connect_with(
+        &sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("a.db")),
+    )
+    .await
+    .unwrap();
+    let ended: i64 = sqlx::query_scalar("select ended_at from attempts")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(
+        Some(ended),
+        jobs[0].completed_at.map(|t| t.unix_timestamp())
+    );
 }
 
 /// 新しい file を、いくつもの接続が同時に開く（server と収集が、初めて一緒に起きた時）。
