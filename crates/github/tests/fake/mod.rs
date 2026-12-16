@@ -1,5 +1,8 @@
 //! 偽の GitHub。決めた順に答え、届いた要求を控える。cli の試験も使う。
 
+// 試験の file ごとに、使う口が違う。
+#![allow(dead_code)]
+
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -11,6 +14,8 @@ pub struct Reply {
     pub status: u16,
     pub headers: Vec<(&'static str, String)>,
     pub body: String,
+    /// 本文の途中で切る。
+    pub cut: bool,
 }
 
 impl Reply {
@@ -24,6 +29,11 @@ impl Reply {
 
     pub fn header(mut self, name: &'static str, value: impl ToString) -> Self {
         self.headers.push((name, value.to_string()));
+        self
+    }
+
+    pub fn cut(mut self) -> Self {
+        self.cut = true;
         self
     }
 }
@@ -63,7 +73,7 @@ impl Fake {
                 let mut head = format!(
                     "HTTP/1.1 {} x\r\nconnection: close\r\ncontent-length: {}\r\n",
                     reply.status,
-                    reply.body.len()
+                    reply.body.len() + usize::from(reply.cut)
                 );
                 for (name, value) in &reply.headers {
                     head.push_str(&format!("{name}: {value}\r\n"));

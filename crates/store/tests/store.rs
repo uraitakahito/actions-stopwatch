@@ -2,6 +2,7 @@
 use std::path::Path;
 use std::process::{Child, Command};
 
+use actions_stopwatch_core::pace::{Limit, Reply};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
@@ -233,4 +234,27 @@ async fn calls_asked_at_once_do_not_pass_the_window_together() {
         admitted += usize::from(x.unwrap().is_ok()) + usize::from(y.unwrap().is_ok());
     }
     assert_eq!(admitted, 5);
+}
+
+#[tokio::test]
+async fn a_later_answer_does_not_shorten_the_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    let refused = Reply {
+        over_limit: true,
+        ..Reply::default()
+    };
+    let an_hour = Reply {
+        retry_after: Some(Duration::hours(1)),
+        ..refused
+    };
+    let long = store.settle_call(&an_hour, START).await.unwrap().unwrap();
+    assert_eq!(long.until, START + Duration::hours(1));
+    // 並べて送った、ほかの要求への答え。
+    for reply in [refused, Reply::default()] {
+        store.settle_call(&reply, START).await.unwrap();
+        let wait = store.admit_call(START).await.unwrap().unwrap_err();
+        assert_eq!(wait, long.into());
+    }
+    assert_eq!(long.limit, Limit::RetryAfter);
 }

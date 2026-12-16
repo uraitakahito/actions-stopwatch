@@ -25,10 +25,13 @@ const fn window(seconds: i64, calls: usize) -> Window {
 }
 
 /// GitHub の残りの回数がこれを切ったら、戻るまで送らない（使い切って断られる前に止まる）。
+/// 認証がある時の値（1 時間に 5,000 回から）。認証無しは 60 回なので、1 回で止まる。
 const REMAINING_FLOOR: i64 = 100;
 /// 待つ長さを GitHub が言わずに断った時の、初めの待ち。断られ続けるたびに倍にする。
 const FIRST_BACKOFF: Duration = Duration::minutes(1);
 const MAX_BACKOFF: Duration = Duration::hours(1);
+/// GitHub の言う待ちを信じる上限。残りの回数は 1 時間で戻るので、これを越える待ちは、言い違いか、時計が戻された後の物。
+pub const MAX_HOLD: Duration = Duration::days(1);
 
 /// 今は送れない。`until` から送ってよい。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +84,7 @@ pub struct Reply {
     pub reset: Option<OffsetDateTime>,
 }
 
-/// 窓が許すまでの待ち。`sent` は、送った時刻を古い順に。
+/// 窓が許すまでの待ち。`sent` は、送った時刻を古い順に（`now` より先の物は入れない）。
 pub fn window_wait(
     windows: &[Window],
     sent: &[OffsetDateTime],
@@ -92,8 +95,7 @@ pub fn window_wait(
         .filter_map(|w| {
             let oldest = sent[sent.len().checked_sub(w.calls)?];
             Some(Wait {
-                // 時計が戻されて、送った時刻が先になっていても、窓の長さより長くは待たない。
-                until: oldest.min(now) + w.length,
+                until: oldest + w.length,
                 reason: WaitReason::Window(w.length),
             })
         })
@@ -107,7 +109,7 @@ pub fn reply_hold(reply: &Reply, refusals: u32, now: OffsetDateTime) -> Option<H
         .retry_after
         .filter(|_| reply.over_limit)
         .map(|after| Hold {
-            until: now + after,
+            until: now.saturating_add(after),
             limit: Limit::RetryAfter,
         });
     let spent = reply
@@ -121,7 +123,11 @@ pub fn reply_hold(reply: &Reply, refusals: u32, now: OffsetDateTime) -> Option<H
         .into_iter()
         .chain(spent)
         .filter(|hold| hold.until > now)
-        .max_by_key(|hold| hold.until);
+        .max_by_key(|hold| hold.until)
+        .map(|hold| Hold {
+            until: hold.until.min(now + MAX_HOLD),
+            ..hold
+        });
     told.or_else(|| {
         reply.over_limit.then(|| Hold {
             until: now + (FIRST_BACKOFF * 2_i32.pow(refusals.min(10))).min(MAX_BACKOFF),
@@ -183,13 +189,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_set_back_does_not_stop_it_for_long() {
-        let sent = [NOW + Duration::days(30); 5];
-        let wait = window_wait(&WINDOWS, &sent, NOW).unwrap();
-        assert_eq!(wait.until, NOW + seconds(10));
-    }
-
-    #[test]
     fn obeys_what_github_says_before_guessing() {
         let refused = Reply {
             over_limit: true,
@@ -210,6 +209,17 @@ mod tests {
             ..told
         };
         assert_eq!(hold(both, 0), Some((900, Limit::NearlySpent)));
+        // 遠すぎる時刻は信じない。
+        let far = Reply {
+            reset: Some(NOW + Duration::days(400)),
+            ..both
+        };
+        assert_eq!(hold(far, 0), Some((86_400, Limit::NearlySpent)));
+        let forever = Reply {
+            retry_after: Some(Duration::MAX),
+            ..refused
+        };
+        assert_eq!(hold(forever, 0), Some((86_400, Limit::RetryAfter)));
         // 何も言われなければ、1 分から倍々に、1 時間まで。
         let guessed: Vec<_> = (0..8).map(|n| hold(refused, n).unwrap().0 / 60).collect();
         assert_eq!(guessed, [1, 2, 4, 8, 16, 32, 60, 60]);

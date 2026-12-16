@@ -5,7 +5,7 @@ mod fake;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use actions_stopwatch_core::pace::{Limit, WINDOWS, Wait, WaitReason};
+use actions_stopwatch_core::pace::{Limit, MAX_HOLD, WINDOWS, Wait, WaitReason};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_github::client::{Answer, Client, Error};
 use actions_stopwatch_store::Store;
@@ -99,6 +99,45 @@ async fn nothing_is_sent_until_retry_after_has_passed() {
     assert_eq!(fake.heard().len(), 1);
 
     time.set(told.until);
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_refusal_cut_off_halfway_still_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fake, time) = (Fake::start().await, Time::new());
+    let mut client = time.client(&fake, &dir.path().join("db")).await;
+    fake.will(Reply::new(403, "{").header("retry-after", 90).cut());
+    let wait = waiting(ask(&mut client).await);
+    assert_eq!(wait.until, START + Duration::seconds(90));
+    assert_eq!(waiting(ask(&mut client).await), wait);
+    assert_eq!(fake.heard().len(), 1);
+}
+
+#[tokio::test]
+async fn a_clock_set_back_does_not_stop_it_for_good() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fake, time) = (Fake::start().await, Time::new());
+    let mut client = time.client(&fake, &dir.path().join("db")).await;
+    for _ in 0..WINDOWS[0].calls {
+        fake.will(Reply::new(200, NO_RUNS));
+        ask(&mut client).await.unwrap();
+    }
+    // 言われた時刻まで待てば送れる。
+    let back = START - Duration::days(30);
+    time.set(back);
+    let wait = waiting(ask(&mut client).await);
+    assert_eq!(wait.until, back + WINDOWS[0].length);
+    time.set(wait.until);
+    fake.will(Reply::new(429, "{}").header("retry-after", 90));
+    waiting(ask(&mut client).await);
+
+    let back = back - Duration::days(30);
+    time.set(back);
+    let wait = waiting(ask(&mut client).await);
+    assert_eq!(wait.until, back + MAX_HOLD);
+    time.set(wait.until);
     fake.will(Reply::new(200, NO_RUNS));
     ask(&mut client).await.unwrap();
 }

@@ -26,8 +26,6 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// 応答の本文の大きさの上限。job 100 個の応答でも 1 MB ほど。
 const MAX_BODY: usize = 16 * 1024 * 1024;
 const PER_PAGE: usize = 100;
-/// Retry-After の秒を信じる上限（1 日）。GitHub の残りの回数は 1 時間で戻る。
-const MAX_RETRY_AFTER: i64 = 24 * 60 * 60;
 /// 名の変わった repo は、GitHub が新しい path を教える。1 度だけたどる。
 const MAX_MOVES: usize = 1;
 
@@ -191,6 +189,7 @@ impl Client {
     }
 
     /// 試み 1 つの job をみな。100 個を越えたらページをめくる。
+    /// 途中のページで待ちになると、読めた分も捨てる。窓が 1 度に通す 5 ページ（500 個）を越える試みは、読み終われない。
     pub async fn jobs(
         &mut self,
         repo: &RepoName,
@@ -289,24 +288,24 @@ impl Client {
             let admitted = store.admit_call(clock()).await.map_err(Error::Store)?;
             admitted.map_err(Error::Waiting)?;
         }
-        let (parts, body) = tokio::time::timeout(TIMEOUT, async {
-            let response = self
-                .http
-                .request(request)
-                .await
-                .map_err(|e| Error::Transport(with_causes(&e)))?;
-            let (parts, body) = response.into_parts();
-            let body = Limited::new(body, MAX_BODY)
-                .collect()
-                .await
-                .map_err(|e| Error::Transport(with_causes(e.as_ref())))?
-                .to_bytes();
-            Ok((parts, body))
-        })
-        .await
-        .map_err(|_| Error::TimedOut)??;
+        let deadline = tokio::time::Instant::now() + TIMEOUT;
+        let (parts, body) = tokio::time::timeout_at(deadline, self.http.request(request))
+            .await
+            .map_err(|_| Error::TimedOut)?
+            .map_err(|e| Error::Transport(with_causes(&e)))?
+            .into_parts();
+        let body = tokio::time::timeout_at(deadline, Limited::new(body, MAX_BODY).collect())
+            .await
+            .map_err(|_| Error::TimedOut)
+            .and_then(|read| read.map_err(|e| Error::Transport(with_causes(e.as_ref()))))
+            .map(|read| read.to_bytes());
+        // 本文が途中で切れても、断られたことは番号と header で分かるので、先に待ちを残す。
         if let Some((store, clock)) = &self.pace {
-            let reply = reply(parts.status, &parts.headers, &body);
+            let reply = reply(
+                parts.status,
+                &parts.headers,
+                body.as_deref().unwrap_or_default(),
+            );
             let hold = store.settle_call(&reply, clock()).await;
             // 断られていなければ答えは貰えているので、待つのは次に送る時から。
             if let Some(hold) = hold.map_err(Error::Store)?
@@ -315,7 +314,7 @@ impl Client {
                 return Err(Error::Waiting(hold.into()));
             }
         }
-        Ok((parts.status, parts.headers, body))
+        Ok((parts.status, parts.headers, body?))
     }
 }
 
@@ -348,7 +347,7 @@ fn reply(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Reply {
                     .contains("rate limit"));
     Reply {
         over_limit,
-        retry_after: retry_after.map(|s| time::Duration::seconds(s.clamp(0, MAX_RETRY_AFTER))),
+        retry_after: retry_after.map(time::Duration::seconds),
         remaining,
         reset: number(headers, "x-ratelimit-reset")
             .and_then(|at| OffsetDateTime::from_unix_timestamp(at).ok()),
