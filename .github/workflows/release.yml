@@ -101,8 +101,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if docker manifest inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>inspect.txt; then
             echo "$IMAGE:$GITHUB_REF_NAME は、もうある。同じ tag を置き直さない（版を上げて出し直す）" >&2
+            exit 1
+          fi
+          # 「無い」と返った時だけ進む。通信の誤りで進むと、出した image を置き替えうる。
+          # denied は、まだ 1 つも置いていない名で返ることがある（本当に許しが無いなら、次の push も断られる）。
+          if ! grep -qiE 'no such manifest|manifest unknown|name unknown|not found|denied' inspect.txt; then
+            cat inspect.txt >&2
+            echo "$IMAGE:$GITHUB_REF_NAME が在るかを聞けない。置かずに止める（この job だけ流し直してよい）" >&2
             exit 1
           fi
           docker tag actions-stopwatch:release "$IMAGE:$GITHUB_REF_NAME"

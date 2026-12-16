@@ -32,6 +32,8 @@
         "container v delete actions-stopwatch-data*",
         "container v rm actions-stopwatch-data*",
         "-v actions-stopwatch-data*",
+        // その repo の記録をみな消す（戻せない）。CLI の送り先の既定が、この環境。
+        "actions-stopwatch repo remove",
       ],
       "start": ["actions-stopwatch.box"],
       "healthz": "http://127.0.0.1:8809/healthz",

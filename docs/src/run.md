@@ -85,9 +85,11 @@ actions-stopwatch status
 
 **バージョンを上げる前と、volume に触る前**に取ります。止めてから、volume を別の container に付けて写します（volume は、動いている container と同時には付けられません）。
 
+**写しの folder は、毎回新しく作ります**（日付とバージョンの名など）。前の写しが残る folder に重ねると、前の `-wal` が混ざり、戻した時に DB が壊れます。写しがもう在る folder なら、下の命令は写さずに落ちます。
+
 ```sh
 container stop actions-stopwatch.box
-container run --rm -v actions-stopwatch-data-v1:/data -v "<写しの folder>:/out" public.ecr.aws/docker/library/rust:1.100.0-alpine sh -c 'cp /data/actions-stopwatch.db* /out/'
+container run --rm -v actions-stopwatch-data-v1:/data -v "<写しの folder>:/out" public.ecr.aws/docker/library/rust:1.100.0-alpine sh -c 'test ! -e /out/actions-stopwatch.db && cp /data/actions-stopwatch.db* /out/'
 container start actions-stopwatch.box
 ```
 
