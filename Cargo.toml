@@ -1,6 +1,6 @@
 # GitHub Actions の run と job の時刻を読み、runner を待った時間と動いていた時間に分けて残すサービス（actions-stopwatch）。
 # 純粋な計算は crates/core、GitHub に聞く部品は crates/github、残す DB は crates/store、集め続ける process は crates/collector、
-# CLI は crates/cli、API の server は crates/server（docs/src/development.md の「crate」）。
+# CLI は crates/cli、API の server は crates/server、container の起動役は crates/launcher（docs/src/development.md の「crate」）。
 # API の定義 model/ から ci/gen.sh で作る crate が 2 つ: server の骨 crates/actions-stopwatch-sdk と、呼ぶ側 crates/actions-stopwatch-client。
 [workspace]
 members = [
@@ -10,6 +10,7 @@ members = [
   "crates/collector",
   "crates/server",
   "crates/cli",
+  "crates/launcher",
   "crates/actions-stopwatch-sdk",
   "crates/actions-stopwatch-client",
 ]
@@ -23,6 +24,7 @@ default-members = [
   "crates/collector",
   "crates/server",
   "crates/cli",
+  "crates/launcher",
 ]
 
 [workspace.package]

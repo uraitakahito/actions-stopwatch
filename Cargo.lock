@@ -38,6 +38,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "actions-stopwatch-launcher"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "actions-stopwatch-server"
 version = "0.0.0"
 dependencies = [

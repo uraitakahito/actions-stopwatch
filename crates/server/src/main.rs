@@ -1,15 +1,19 @@
 //! API の server を起こす binary。
 //! - DB の path は `ACTIONS_STOPWATCH_DB`（必ず渡す）、待ち受ける所は `ACTIONS_STOPWATCH_LISTEN`（既定 `127.0.0.1:8809`）。
-//! - 止める合図（SIGTERM・SIGINT）で新しい要求を断り、走っている物を終えてから閉じる。
+//! - 止める合図（SIGTERM・SIGINT）で新しい要求を断り、走っている物を終えてから閉じる（3 秒まで待つ）。
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use actions_stopwatch_server::app;
 use actions_stopwatch_store::Store;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
 
 const DB: &str = "ACTIONS_STOPWATCH_DB";
 const LISTEN: &str = "ACTIONS_STOPWATCH_LISTEN";
+/// 走っている要求を待つ長さ。起動役（crates/launcher）が待つ長さより短くする。
+const DRAIN: Duration = Duration::from_secs(3);
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -53,15 +57,23 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         listener.local_addr()?,
         path.display()
     );
-    axum::serve(listener, app(store.clone()))
-        .with_graceful_shutdown(async move {
-            let name = tokio::select! {
-                _ = term.recv() => "SIGTERM",
-                _ = int.recv() => "SIGINT",
-            };
-            tracing::info!("signal {name}");
-        })
-        .await?;
+    let (signalled, draining) = oneshot::channel();
+    let serving = axum::serve(listener, app(store.clone())).with_graceful_shutdown(async move {
+        let name = tokio::select! {
+            _ = term.recv() => "SIGTERM",
+            _ = int.recv() => "SIGINT",
+        };
+        tracing::info!("signal {name}");
+        let _ = signalled.send(());
+    });
+    tokio::select! {
+        served = async { serving.await } => served?,
+        // 送りかけのまま黙った要求が 1 つあるだけで、止まれなくなる。
+        () = async {
+            let _ = draining.await;
+            tokio::time::sleep(DRAIN).await;
+        } => tracing::warn!("走っている要求が {} 秒で終わらないので、閉じる", DRAIN.as_secs()),
+    }
     store.close().await;
     Ok(())
 }
