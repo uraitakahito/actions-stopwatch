@@ -19,9 +19,11 @@ const SHORTEST_LOOK: Duration = Duration::minutes(2);
 const LONGEST_LOOK: Duration = Duration::hours(1);
 /// 試みが終わっても、job の終わりが一覧に出るのは少し遅れる。この間は、揃うまで聞き直す。
 const SETTLING: Duration = Duration::minutes(10);
+/// GitHub に断られ続けた物を、あきらめるまで。在る物でも、数分の間だけ「無い」と言われることがある。
+const PATIENCE: Duration = Duration::days(1);
 
 /// 聞く物の種類。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// run のいちばん新しい試み。
     Run,
@@ -47,7 +49,7 @@ impl Kind {
 }
 
 /// 聞く物 1 件。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Fetch {
     id: i64,
     pub repo: RepoName,
@@ -64,6 +66,14 @@ struct Standing {
     repo: i64,
     state: State,
     tries: u32,
+    refused_since: Option<i64>,
+}
+
+/// 取れなかった訳。
+pub struct Failure<'a> {
+    pub error: &'a str,
+    /// GitHub が、この物だけを断った（無い・形が違うなど）。届かない・GitHub の側の失敗なら `false`。
+    pub refused: bool,
 }
 
 impl Store {
@@ -107,17 +117,22 @@ impl Store {
         Ok(())
     }
 
-    /// 試みの job が取れた。時間の上限で切れたかを見るため、取り消された job の注記を、聞く物に足す。
+    /// 試みの job が取れた。`whole` は、読めない形の job が無かったか。あれば、少しの間は聞き直す。
+    ///
+    /// 時間の上限で切れたかを見るため、取り消された job の注記を、聞く物に足す。
     pub async fn fetched_jobs(
         &self,
         fetch: &Fetch,
         jobs: &[Job],
+        whole: bool,
         now: OffsetDateTime,
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
         if let Some(row) = row(&mut tx, fetch).await? {
             let input = match kept_attempt(&mut tx, fetch).await? {
-                Some(attempt) => save_fetched(&mut tx, row.repo, &attempt, jobs, now).await?,
+                Some(attempt) => {
+                    save_fetched(&mut tx, row.repo, &attempt, jobs, whole, now).await?
+                }
                 None => Input::Got,
             };
             settle(&mut tx, fetch, &row, input, now + SHORTEST_LOOK, None).await?;
@@ -150,21 +165,20 @@ impl Store {
         Ok(())
     }
 
-    /// 取れなかった。続くほど間を空けて、`limit` 回続けてだめなら、あきらめる（`None` なら、あきらめない）。
-    /// あきらめたかを返す。
+    /// 取れなかった。続くほど間を空ける。GitHub が 1 日断り続けたら、あきらめる。あきらめたかを返す。
     pub async fn fetch_failed(
         &self,
         fetch: &Fetch,
-        error: &str,
-        limit: Option<u32>,
+        Failure { error, refused }: Failure<'_>,
         now: OffsetDateTime,
     ) -> Result<bool, Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
         let Some(row) = row(&mut tx, fetch).await? else {
             return Ok(false);
         };
-        let exhausted =
-            row.state == State::Retrying && limit.is_some_and(|limit| row.tries + 1 >= limit);
+        let refused_since = refused.then(|| row.refused_since.unwrap_or(seconds(now)));
+        let exhausted = row.state == State::Retrying
+            && refused_since.is_some_and(|since| since <= seconds(now - PATIENCE));
         let input = if exhausted {
             Input::Exhausted
         } else {
@@ -179,6 +193,11 @@ impl Store {
             Some(error),
         )
         .await?;
+        sqlx::query("update fetch_queue set refused_since = ?2 where id = ?1")
+            .bind(fetch.id)
+            .bind(refused_since)
+            .execute(&mut *tx)
+            .await?;
         if exhausted && matches!(fetch.kind, Kind::Run | Kind::Attempt) {
             // 終わりの分からない試みを残すと、ずっと動いているように見える。
             sqlx::query(
@@ -229,10 +248,12 @@ async fn save_fetched(
     repo: i64,
     attempt: &Attempt,
     jobs: &[Job],
+    whole: bool,
     now: OffsetDateTime,
 ) -> Result<Input, sqlx::Error> {
     write_attempt(db, repo, attempt, jobs).await?;
-    let settled = !jobs.is_empty() && jobs.iter().all(|job| job.status == Status::Completed);
+    let settled =
+        whole && !jobs.is_empty() && jobs.iter().all(|job| job.status == Status::Completed);
     if !settled && now < attempt.updated_at + SETTLING {
         return Ok(Input::StillRunning);
     }
@@ -263,7 +284,8 @@ async fn settle(
     }
     let tries = if error.is_some() { row.tries + 1 } else { 0 };
     sqlx::query(
-        "update fetch_queue set state = ?2, due_at = ?3, tries = ?4, error = ?5 where id = ?1",
+        "update fetch_queue
+         set state = ?2, due_at = ?3, tries = ?4, error = ?5, refused_since = null where id = ?1",
     )
     .bind(fetch.id)
     .bind(fetch::word(state))
@@ -287,7 +309,7 @@ async fn remove(db: &mut SqliteConnection, fetch: &Fetch) -> Result<(), sqlx::Er
 async fn row(db: &mut SqliteConnection, fetch: &Fetch) -> Result<Option<Standing>, sqlx::Error> {
     // 番号は使い回されうるので、中身も見る。
     let row = sqlx::query(
-        "select repo, state, tries from fetch_queue
+        "select repo, state, tries, refused_since from fetch_queue
          where id = ?1 and kind = ?2 and run_id = ?3 and number = ?4 and job = ?5",
     )
     .bind(fetch.id)
@@ -303,6 +325,7 @@ async fn row(db: &mut SqliteConnection, fetch: &Fetch) -> Result<Option<Standing
             repo: row.try_get("repo")?,
             state: fetch::from_word(word).ok_or_else(|| unknown("state", word))?,
             tries: row.try_get("tries")?,
+            refused_since: row.try_get("refused_since")?,
         })
     })
     .transpose()

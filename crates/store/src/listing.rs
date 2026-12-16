@@ -3,6 +3,7 @@
 use actions_stopwatch_core::pace::backoff;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
+use actions_stopwatch_core::timing::Conclusion;
 use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
 
@@ -201,10 +202,13 @@ pub(crate) async fn record_attempt(
 ) -> Result<(), sqlx::Error> {
     let run = attempt.run_id;
     let ended: Vec<u32> = sqlx::query_scalar(
-        "select number from attempts where run_id = ?1 and number <= ?2 and ended_at is not null",
+        "select number from attempts where run_id = ?1 and number <= ?2 and ended_at is not null
+           and not (number = ?2 and conclusion = 'action_required' and ?3)",
     )
     .bind(run.cast_signed())
     .bind(attempt.number)
+    // 承認待ちで終わった試みが、承認されて動いた。
+    .bind(attempt.conclusion != Some(Conclusion::ActionRequired))
     .fetch_all(&mut *db)
     .await?;
     write_attempt(db, repo, attempt, &[]).await?;

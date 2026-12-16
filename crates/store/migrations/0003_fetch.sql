@@ -13,6 +13,7 @@ alter table jobs add column cancel_reason text;
 -- GitHub に後で聞く物。取れたら消す。あきらめた物は残し、2 度と聞かない。
 -- kind: run（run のいちばん新しい試み）・attempt（試み 1 つ）・jobs（試みの job）・annotations（job の注記）。
 -- number・job: kind に要らなければ 0。later: 1 なら、窓に余りがある時だけ聞く。tries: 続けてだめだった数。
+-- refused_since: GitHub が、その物だけを断り続けている初めの時刻。長く続いたら、あきらめる。
 create table fetch_queue(
   id     integer primary key,
   repo   integer not null references repos(id) on delete cascade,
@@ -24,6 +25,7 @@ create table fetch_queue(
   due_at integer not null,
   state  text not null,
   tries  integer not null default 0,
+  refused_since integer,
   error  text,
   unique(kind, run_id, number, job)
 ) strict;

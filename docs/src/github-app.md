@@ -25,3 +25,5 @@ App を入れた repo: 1
 **測る repo を後から足す時は、先に App にも足します**（App の設定の「Install App」→ 歯車 → Repository access）。足し忘れると、その repo は `×` になり、測れません。
 
 App ID と鍵の file は、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` でも渡せます。
+
+取り消された job が時間の上限（`timeout-minutes`）で切れたかは、job に付いた注記で見分けます。公開の repo では、上の権限だけで注記を読めます。公開でない repo の注記には Checks の読み取りが要り、読めなければ、ただの取り消しとして残ります。

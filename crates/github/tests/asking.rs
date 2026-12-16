@@ -277,3 +277,28 @@ async fn a_job_on_two_pages_is_counted_once() {
     let jobs = client.jobs(&repo(), 9, 1).await.unwrap();
     assert_eq!(jobs.iter().map(|j| j.id).collect::<Vec<_>>(), [3, 2, 1]);
 }
+
+#[tokio::test]
+async fn an_unreadable_item_is_set_apart() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base);
+    let good = r#"{"id":1,"run_attempt":1,"name":"a","status":"queued","created_at":"2026-12-17T00:00:00Z"}"#;
+    let bad = good
+        .replace(r#""queued""#, "null")
+        .replace(r#""id":1"#, r#""id":2"#);
+    let page = |jobs: &str| Reply::new(200, format!(r#"{{"total_count":2,"jobs":[{jobs}]}}"#));
+    fake.will(page(&format!("{bad},{good}")));
+    let jobs = client.job_page(&repo(), 9, 1, 1).await.unwrap().jobs;
+    assert_eq!(jobs.count(), 2);
+    assert_eq!(jobs.read[0].id, 1);
+    assert_eq!(jobs.unreadable[0].id, Some(2));
+
+    // みな読めなければ、応答の形が変わっている。
+    fake.will(page(&bad));
+    let error = client.job_page(&repo(), 9, 1, 1).await.unwrap_err();
+    assert!(matches!(error, Error::Malformed { .. }), "{error:?}");
+    // 手で 1 度測る時は、欠けたまま見せない。
+    fake.will(page(&format!("{bad},{good}")));
+    let error = client.jobs(&repo(), 9, 1).await.unwrap_err();
+    assert!(matches!(error, Error::Malformed { .. }), "{error:?}");
+}

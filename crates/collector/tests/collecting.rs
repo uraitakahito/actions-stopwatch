@@ -37,6 +37,10 @@ struct Hub {
     notes: HashMap<u64, &'static str>,
     /// この字を含む path には、この番号で断る。
     broken: Option<(&'static str, u16)>,
+    /// この字を含む path の答えは、途中で切れる。
+    cut: Option<&'static str>,
+    /// この run とその job は、状態が空で読めない。
+    odd: Option<u64>,
 }
 
 impl Hub {
@@ -62,7 +66,7 @@ impl Hub {
         json!({
             "id": id, "path": ".github/workflows/ci.yml", "run_number": id, "run_attempt": number,
             "event": "push", "head_branch": "main", "head_commit": {"message": "x"},
-            "status": if attempt.ended.is_some() { "completed" } else { "in_progress" },
+            "status": self.status(id, attempt),
             "conclusion": attempt.ended.map(|(word, _)| word),
             "html_url": "https://github.com/x", "repository": {"full_name": self.name},
             "created_at": text(created), "run_started_at": text(attempt.started),
@@ -70,11 +74,16 @@ impl Hub {
         })
     }
 
+    fn status(&self, id: u64, attempt: &Try) -> Option<&'static str> {
+        let word = attempt.ended.map_or("in_progress", |_| "completed");
+        (self.odd != Some(id)).then_some(word)
+    }
+
     fn job(&self, id: u64, number: usize) -> Value {
         let attempt = &self.runs[&id][number - 1];
         json!({
             "id": id * 10 + number as u64, "run_attempt": number, "name": "test",
-            "status": if attempt.ended.is_some() { "completed" } else { "in_progress" },
+            "status": self.status(id, attempt),
             "conclusion": attempt.ended.map(|(word, _)| word),
             "created_at": text(attempt.started), "started_at": text(attempt.started),
             "completed_at": attempt.ended.map(|(_, at)| text(at)),
@@ -101,6 +110,9 @@ impl Hub {
             && path.contains(part)
         {
             return Reply::new(status, "{}");
+        }
+        if self.cut.is_some_and(|part| path.contains(part)) {
+            return Reply::new(200, r#"{"total_count":1}"#).cut();
         }
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let parts: Vec<&str> = path.split('/').skip(4).collect();
@@ -159,6 +171,8 @@ impl World {
             runs: HashMap::new(),
             notes: HashMap::new(),
             broken: None,
+            cut: None,
+            odd: None,
         }));
         let answering = hub.clone();
         let fake = Fake::answering(move |request| answering.lock().unwrap().answer(request)).await;
@@ -439,12 +453,56 @@ async fn one_broken_run_does_not_hold_the_others() {
     for id in [1, 3] {
         assert_eq!(world.kept(id).await, [(1, PASSED)]);
     }
-    // 無いと 3 度言われたら、もう聞かない。
-    assert_eq!(
-        world.asked("/runs/2/attempts/1/jobs?per_page=100&page=1"),
-        3
-    );
-    assert!(world.store.attempts(2).await.unwrap()[0].jobs.is_empty());
+    // 在る物でも、しばらく「無い」と言われることがある。
+    world.hub().broken = None;
+    world.drive(&mut collector, 60 * MINUTE).await;
+    assert_eq!(world.kept(2).await, [(1, PASSED)]);
+}
+
+#[tokio::test]
+async fn an_answer_that_is_always_cut_does_not_hold_the_others() {
+    let world = World::new().await;
+    for id in 1..=3 {
+        world.hub().passed(id, START - 20 * MINUTE);
+    }
+    // 先に聞くのは、新しい方。
+    world.hub().cut = Some("/runs/3/");
+    let mut collector = world.collector();
+    world.drive(&mut collector, 60 * MINUTE).await;
+    for id in [1, 2] {
+        assert_eq!(world.kept(id).await, [(1, PASSED)]);
+    }
+    world.hub().cut = None;
+    world.drive(&mut collector, 60 * MINUTE).await;
+    assert_eq!(world.kept(3).await, [(1, PASSED)]);
+}
+
+#[tokio::test]
+async fn skips_only_the_run_it_cannot_read() {
+    let world = World::new().await;
+    for id in 1..=101 {
+        world.hub().passed(id, START - 20 * MINUTE);
+    }
+    // 2 ページ目に、この 1 件だけがある。
+    world.hub().odd = Some(1);
+    let mut collector = world.collector();
+    world.drive(&mut collector, 30 * MINUTE).await;
+    assert_eq!(world.kept(2).await, [(1, PASSED)]);
+    assert!(world.store.attempts(1).await.unwrap().is_empty());
+    // 2 ページ目も読めたことにする（誤りなら、すぐに何度も聞き直す）。
+    assert_eq!(world.asked("/actions/runs?per_page=100&page=2"), 1);
+}
+
+#[tokio::test]
+async fn asks_once_for_notes_it_may_not_read() {
+    let world = World::new().await;
+    world
+        .hub()
+        .attempt(1, START - 20 * MINUTE, Some("cancelled"));
+    world.hub().broken = Some(("/check-runs/", 403));
+    world.drive(&mut world.collector(), 60 * MINUTE).await;
+    assert_eq!(world.asked("/check-runs/11/annotations?per_page=100"), 1);
+    assert!(!world.store.attempts(1).await.unwrap()[0].hit_time_limit);
 }
 
 #[tokio::test]

@@ -20,7 +20,8 @@ use serde::de::DeserializeOwned;
 use time::OffsetDateTime;
 
 use crate::api::{
-    Annotation, Installation, InstalledRepos, Job, JobPage, RateLimit, RateLimits, Run, RunPage,
+    Annotation, Installation, InstalledRepos, Items, Job, JobPage, RateLimit, RateLimits, Run,
+    RunPage,
 };
 use crate::auth::{Auth, BadKey, InstallationToken, Secret};
 
@@ -215,28 +216,29 @@ impl Client {
 
     /// 新しい順に、直近の run を `limit` 件まで（100 まで）。
     pub async fn recent_runs(&mut self, repo: &RepoName, limit: u8) -> Result<Vec<Run>, Error> {
-        let page: RunPage = self
-            .get(&format!("/repos/{repo}/actions/runs?per_page={limit}"))
-            .await?;
-        Ok(page.workflow_runs)
+        let path = format!("/repos/{repo}/actions/runs?per_page={limit}");
+        let page: RunPage = self.get(&path).await?;
+        page.workflow_runs.all().map_err(malformed(&path))
     }
 
-    /// run の一覧の 1 ページ（1 から）。新しい順に 100 件ずつ。
+    /// run の一覧の 1 ページ（1 から）。新しい順に 100 件ずつ。読めない形の run は、読めた物と分けて返す。
     pub async fn runs(
         &mut self,
         repo: &RepoName,
         page: u32,
         etag: Option<&str>,
-    ) -> Result<Answer<Vec<Run>>, Error> {
+    ) -> Result<Answer<Items<Run>>, Error> {
         let path = format!("/repos/{repo}/actions/runs?per_page={PER_PAGE}&page={page}");
         Ok(match self.ask(&path, etag).await? {
             Answer::Unchanged => Answer::Unchanged,
             Answer::New { value, etag } => {
                 let RunPage { workflow_runs } = value;
-                Answer::New {
-                    value: workflow_runs,
-                    etag,
-                }
+                // 後ろのページには 1 件しか無いことがある。読めない 1 件で、一覧を止めない。
+                let value = match page {
+                    1 => workflow_runs.some().map_err(malformed(&path))?,
+                    _ => workflow_runs,
+                };
+                Answer::New { value, etag }
             }
         })
     }
@@ -259,7 +261,7 @@ impl Client {
         self.get(&format!("/repos/{repo}/actions/runs/{id}")).await
     }
 
-    /// 試み 1 つの job の 1 ページ（1 から）。
+    /// 試み 1 つの job の 1 ページ（1 から）。読めない形の job は、読めた物と分けて返す。
     pub async fn job_page(
         &mut self,
         repo: &RepoName,
@@ -267,10 +269,10 @@ impl Client {
         attempt: u32,
         page: u32,
     ) -> Result<JobPage, Error> {
-        self.get(&format!(
-            "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
-        ))
-        .await
+        let path = jobs_path(repo, id, attempt, page);
+        let JobPage { total_count, jobs } = self.get(&path).await?;
+        let jobs = jobs.some().map_err(malformed(&path))?;
+        Ok(JobPage { total_count, jobs })
     }
 
     /// 試み 1 つの job をみな。100 個を越えたらページをめくる。
@@ -286,8 +288,10 @@ impl Client {
         let mut seen = HashSet::new();
         for page in 1.. {
             let next = self.job_page(repo, id, attempt, page).await?;
-            let empty = next.jobs.is_empty();
-            jobs.extend(next.jobs.into_iter().filter(|job| seen.insert(job.id)));
+            let read = next.jobs.all();
+            let read = read.map_err(malformed(&jobs_path(repo, id, attempt, page)))?;
+            let empty = read.is_empty();
+            jobs.extend(read.into_iter().filter(|job| seen.insert(job.id)));
             if empty || jobs.len() >= next.total_count {
                 break;
             }
@@ -492,10 +496,20 @@ fn authorization(secret: &Secret) -> Result<HeaderValue, Error> {
 }
 
 fn read<T: DeserializeOwned>(path: &str, body: &[u8]) -> Result<T, Error> {
-    serde_json::from_slice(body).map_err(|source| Error::Malformed {
+    serde_json::from_slice(body).map_err(malformed(path))
+}
+
+fn malformed(path: &str) -> impl Fn(serde_json::Error) -> Error {
+    move |source| Error::Malformed {
         path: path.to_owned(),
         source,
-    })
+    }
+}
+
+fn jobs_path(repo: &RepoName, id: u64, attempt: u32, page: u32) -> String {
+    format!(
+        "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
+    )
 }
 
 fn refused(status: StatusCode, path: &str, headers: &HeaderMap) -> Error {

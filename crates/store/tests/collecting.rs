@@ -6,12 +6,23 @@ use actions_stopwatch_core::pace::{WINDOWS, Window};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status};
-use actions_stopwatch_store::{Fetch, Kind, Store};
+use actions_stopwatch_store::{Failure, Fetch, Kind, Store};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
 const NOW: OffsetDateTime = datetime!(2026-12-01 12:00 UTC);
 const MINUTE: Duration = Duration::MINUTE;
+
+/// GitHub が、その物だけを断った。
+const REFUSED: Failure<'_> = Failure {
+    error: "404",
+    refused: true,
+};
+/// GitHub の側の失敗。
+const DOWN: Failure<'_> = Failure {
+    error: "503",
+    refused: false,
+};
 
 fn name(name: &str) -> RepoName {
     name.parse().unwrap()
@@ -153,7 +164,7 @@ async fn a_finished_attempt_is_asked_for_jobs_once() {
     let fetch = take(&store, NOW).await;
     assert_eq!((fetch.kind, fetch.run_id, fetch.number), (Kind::Jobs, 1, 1));
     let jobs = [job(10, Conclusion::Success)];
-    store.fetched_jobs(&fetch, &jobs, NOW).await.unwrap();
+    store.fetched_jobs(&fetch, &jobs, true, NOW).await.unwrap();
     assert_eq!(next(&store, NOW).await, None);
     assert_eq!(store.attempts(1).await.unwrap()[0].jobs, jobs);
 
@@ -175,15 +186,27 @@ async fn jobs_are_asked_again_until_they_settle() {
     };
     let fetch = take(&store, NOW).await;
     store
-        .fetched_jobs(&fetch, std::slice::from_ref(&half), NOW)
+        .fetched_jobs(&fetch, std::slice::from_ref(&half), true, NOW)
         .await
         .unwrap();
     assert_eq!(next(&store, NOW).await, None);
     let later = NOW + 2 * MINUTE;
     let fetch = take(&store, later).await;
+    // 読めた job がみな終わっていても、読めない job が残っている。
+    let read = [job(11, Conclusion::Success)];
+    store
+        .fetched_jobs(&fetch, &read, false, later)
+        .await
+        .unwrap();
+    assert_eq!(next(&store, later).await, None);
+    let later = later + 2 * MINUTE;
+    let fetch = take(&store, later).await;
     // 終わってから長く経っても揃わない物は、その姿のまま受け取る。
     let late = later + 10 * MINUTE;
-    store.fetched_jobs(&fetch, &[half], late).await.unwrap();
+    store
+        .fetched_jobs(&fetch, &[half], true, late)
+        .await
+        .unwrap();
     assert_eq!(next(&store, late + Duration::HOUR).await, None);
 }
 
@@ -200,7 +223,7 @@ async fn earlier_attempts_are_asked_by_number() {
         let fetch = take(&store, NOW).await;
         assert_eq!((fetch.kind, fetch.number), (Kind::Jobs, number));
         let jobs = [job(u64::from(number), Conclusion::Failure)];
-        store.fetched_jobs(&fetch, &jobs, NOW).await.unwrap();
+        store.fetched_jobs(&fetch, &jobs, true, NOW).await.unwrap();
     }
     assert_eq!(next(&store, NOW).await, None);
     assert_eq!(store.attempts(1).await.unwrap().len(), 3);
@@ -229,7 +252,7 @@ async fn a_running_run_missing_from_the_list_is_asked_by_number() {
 }
 
 #[tokio::test]
-async fn gives_up_only_after_the_limit() {
+async fn gives_up_only_after_a_day_of_refusals() {
     let dir = tempfile::tempdir().unwrap();
     let store = measuring(&dir).await;
     let done = finished(1, 1, Conclusion::Success);
@@ -238,27 +261,60 @@ async fn gives_up_only_after_the_limit() {
         .await
         .unwrap();
     let fetch = take(&store, NOW).await;
-    // 限りが無ければ、何度でも聞く。
-    for _ in 0..20 {
-        assert!(!store.fetch_failed(&fetch, "503", None, NOW).await.unwrap());
+    // GitHub の側の失敗なら、どれだけ続いても聞く。
+    for day in 0..20 {
+        let at = NOW + Duration::days(day);
+        assert!(!store.fetch_failed(&fetch, DOWN, at).await.unwrap());
     }
-    assert_eq!(next(&store, NOW + 59 * MINUTE).await, None);
-    assert!(next(&store, NOW + 60 * MINUTE).await.is_some());
-    let gave_up = store.fetch_failed(&fetch, "404", Some(3), NOW).await;
-    assert!(gave_up.unwrap());
+    let start = NOW + Duration::days(20);
+    for _ in 0..20 {
+        assert!(!store.fetch_failed(&fetch, REFUSED, start).await.unwrap());
+    }
+    assert_eq!(next(&store, start + 59 * MINUTE).await, None);
+    assert!(next(&store, start + 60 * MINUTE).await.is_some());
+    let almost = start + Duration::DAY - MINUTE;
+    assert!(!store.fetch_failed(&fetch, REFUSED, almost).await.unwrap());
+    // 間に別の失敗が挟まれば、断られ始めた時から数え直す。
+    assert!(!store.fetch_failed(&fetch, DOWN, almost).await.unwrap());
+    let again = start + Duration::DAY;
+    assert!(!store.fetch_failed(&fetch, REFUSED, again).await.unwrap());
+    let end = again + Duration::DAY;
+    assert!(store.fetch_failed(&fetch, REFUSED, end).await.unwrap());
     // あきらめた物は、一覧にまた出ても聞かない。
-    store.record(&hello(), &[done], NOW).await.unwrap();
-    assert_eq!(next(&store, NOW + Duration::HOUR).await, None);
+    store.record(&hello(), &[done], end).await.unwrap();
+    assert_eq!(next(&store, end + Duration::HOUR).await, None);
 
     // 番号で聞いても無い run は、動いているように見せない。
     list(&store, &[]).await;
     let fetch = take(&store, NOW).await;
     assert_eq!((fetch.kind, fetch.run_id), (Kind::Run, 2));
-    for gave_up in [false, false, true] {
-        let failed = store.fetch_failed(&fetch, "404", Some(3), NOW).await;
-        assert_eq!(failed.unwrap(), gave_up);
-    }
+    assert!(!store.fetch_failed(&fetch, REFUSED, NOW).await.unwrap());
+    let gave_up = store.fetch_failed(&fetch, REFUSED, NOW + Duration::DAY);
+    assert!(gave_up.await.unwrap());
     assert!(store.attempts(2).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_approved_after_it_ended_is_followed_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = measuring(&dir).await;
+    let held = finished(1, 1, Conclusion::ActionRequired);
+    store.record(&hello(), &[held], NOW).await.unwrap();
+    let fetch = take(&store, NOW).await;
+    // 承認されるまで job は無い。
+    let late = NOW + 20 * MINUTE;
+    store.fetched_jobs(&fetch, &[], true, late).await.unwrap();
+    assert_eq!(next(&store, late).await, None);
+
+    store
+        .record(&hello(), &[running(1, 1)], late)
+        .await
+        .unwrap();
+    let kept = &store.attempts(1).await.unwrap()[0];
+    assert_eq!(kept.attempt.conclusion, None);
+    let done = finished(1, 1, Conclusion::Success);
+    store.record(&hello(), &[done], late).await.unwrap();
+    assert_eq!(next(&store, late).await, Some((Kind::Jobs, 1, 1, 0)));
 }
 
 #[tokio::test]
@@ -289,7 +345,7 @@ async fn asks_why_only_jobs_cancelled_in_this_attempt_were_cancelled() {
         job(12, Conclusion::Success),
     ];
     let fetch = take(&store, NOW).await;
-    store.fetched_jobs(&fetch, &jobs, NOW).await.unwrap();
+    store.fetched_jobs(&fetch, &jobs, true, NOW).await.unwrap();
     let fetch = take(&store, NOW).await;
     assert_eq!(
         (fetch.kind, fetch.number, fetch.job),
@@ -347,18 +403,13 @@ async fn a_removed_repo_does_not_come_back() {
     assert!(store.remove_repo(&hello()).await.unwrap());
     // 聞いている間に外された。
     store
-        .fetched_jobs(&fetch, &[job(10, Conclusion::Success)], NOW)
+        .fetched_jobs(&fetch, &[job(10, Conclusion::Success)], true, NOW)
         .await
         .unwrap();
     store.record(&hello(), &[done], NOW).await.unwrap();
     store.listed(&due, &[], NOW, NOW).await.unwrap();
     store.list_failed(&hello(), "404", NOW).await.unwrap();
-    assert!(
-        !store
-            .fetch_failed(&fetch, "404", Some(1), NOW)
-            .await
-            .unwrap()
-    );
+    assert!(!store.fetch_failed(&fetch, REFUSED, NOW).await.unwrap());
     assert!(store.repos().await.unwrap().is_empty());
     assert!(store.attempts(1).await.unwrap().is_empty());
 
@@ -405,7 +456,7 @@ async fn a_renamed_repo_keeps_its_runs() {
         assert_eq!(fetch.repo, hello());
         runs.insert(fetch.run_id);
         store
-            .fetched_jobs(&fetch, &[job(fetch.run_id, Conclusion::Success)], NOW)
+            .fetched_jobs(&fetch, &[job(fetch.run_id, Conclusion::Success)], true, NOW)
             .await
             .unwrap();
         assert_eq!(store.attempts(fetch.run_id).await.unwrap()[0].repo, hello());

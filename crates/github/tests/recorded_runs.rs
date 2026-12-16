@@ -18,8 +18,8 @@ struct Recorded {
 impl Recorded {
     fn parse(json: &str) -> (Run, Vec<timing::Job>) {
         let Recorded { run, jobs } = serde_json::from_str(json).unwrap();
-        assert_eq!(jobs.total_count, jobs.jobs.len());
-        (run, jobs.jobs.into_iter().map(Job::into).collect())
+        assert_eq!(jobs.total_count, jobs.jobs.read.len());
+        (run, jobs.jobs.read.into_iter().map(Job::into).collect())
     }
 }
 

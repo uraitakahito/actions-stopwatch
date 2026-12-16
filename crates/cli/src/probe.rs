@@ -193,7 +193,10 @@ mod tests {
             "../../github/tests/fixtures/runner-lost-attempt-3.json"
         ))
         .unwrap();
-        let attempt = (run.into(), jobs.jobs.into_iter().map(Into::into).collect());
+        let attempt = (
+            run.into(),
+            jobs.jobs.read.into_iter().map(Into::into).collect(),
+        );
         let out = render(
             &[attempt],
             false,

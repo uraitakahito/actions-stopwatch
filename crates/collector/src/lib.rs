@@ -16,9 +16,9 @@ use actions_stopwatch_core::pace::backoff;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Job};
-use actions_stopwatch_github::api::Run;
+use actions_stopwatch_github::api::{Run, Unreadable};
 use actions_stopwatch_github::client::{Answer, Client, Clock, Error, PER_PAGE};
-use actions_stopwatch_store::{self as store, DueList, Fetch, Kind, Store};
+use actions_stopwatch_store::{self as store, DueList, Failure, Fetch, Kind, Store};
 use time::{Duration, OffsetDateTime};
 
 /// 一覧に出るのが遅れた run を落とさないよう、前に聞き始めた時より、これだけ前まで見る。
@@ -34,6 +34,8 @@ const STUCK: u32 = 3;
 const LOOK_AGAIN: Duration = Duration::seconds(5);
 /// 寝過ごさないよう、長い待ちも、これごとに時計を見直す。
 const LONGEST_SLEEP: Duration = Duration::minutes(1);
+/// App 自身として聞く path の頭。token を取る時だけ使う。
+const APP_ITSELF: &str = "/app/";
 
 /// [`Collector::step`] の結び。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,15 +82,25 @@ pub struct Collector {
     client: Option<Client>,
     known: HashMap<RepoName, Known>,
     walk: Option<Walk>,
-    /// 読みかけの job。ページの途中で待ちになっても、続きから読む。
-    jobs: Option<(Fetch, u32, Vec<Job>)>,
+    reading: Option<Reading>,
+    /// 物ごとの、続けて届かなかった数。ほかの物が取れても 0 に戻さない。
+    stuck: HashMap<Target, u32>,
     /// 続けて、届かないか認証の通らなかった数。
     failures: u32,
     hold: Option<OffsetDateTime>,
 }
 
+/// 読みかけの job。ページの途中で待ちになっても、続きから読む。
+struct Reading {
+    fetch: Fetch,
+    page: u32,
+    jobs: Vec<Job>,
+    /// 読めない形だった job の数。
+    unreadable: usize,
+}
+
 /// 聞いていた物。
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Target {
     List(RepoName),
     Fetch(Fetch),
@@ -103,7 +115,8 @@ impl Collector {
             client: None,
             known: HashMap::new(),
             walk: None,
-            jobs: None,
+            reading: None,
+            stuck: HashMap::new(),
             failures: 0,
             hold: None,
         }
@@ -153,6 +166,7 @@ impl Collector {
         match result {
             Ok(()) => {
                 self.failures = 0;
+                self.stuck.remove(&target);
                 Ok(Step::Moved)
             }
             Err(e) => self.failed(target, e).await,
@@ -160,6 +174,9 @@ impl Collector {
     }
 
     fn start(&mut self, due: DueList, now: OffsetDateTime) -> Walk {
+        if !self.known.contains_key(&due.repo) {
+            self.warn_of_the_lists();
+        }
         let known = match due.listed_at {
             Some(_) => self.known.entry(due.repo.clone()).or_default(),
             // 初めてか、外して足し直した repo。前に覚えた物は使えない。
@@ -204,7 +221,7 @@ impl Collector {
             Ok(client) => client.runs(&repo, walk.page, etag.as_deref()).await,
             Err(e) => Err(e),
         };
-        let (runs, new_etag) = match answer {
+        let (page, new_etag) = match answer {
             Ok(Answer::New { value, etag }) => (value, etag),
             Ok(Answer::Unchanged) => {
                 walk.first.etag = etag;
@@ -220,6 +237,9 @@ impl Collector {
                 return Err(e);
             }
         };
+        let count = page.count();
+        skipped(&format!("{repo} の run"), &page.unreadable);
+        let runs = page.read;
         if let Some(name) = moved(&repo, &runs) {
             tracing::info!("{repo} の名が {name} に変わった");
             self.known.remove(&repo);
@@ -229,7 +249,9 @@ impl Collector {
                 .await
                 .map_err(Error::Store);
         }
-        let ids = runs.iter().map(|run| run.id);
+        // 読めない run も、一覧には載っている。番号で聞いても読めないので、見た物に入れる。
+        let unreadable = page.unreadable.iter().filter_map(|run| run.id);
+        let ids = runs.iter().map(|run| run.id).chain(unreadable);
         if walk.page == 1 {
             walk.first = FirstPage {
                 etag: new_etag,
@@ -237,7 +259,7 @@ impl Collector {
             };
         }
         walk.seen.extend(ids);
-        let last = runs.len() < PER_PAGE || runs.iter().any(|run| run.created_at < walk.since);
+        let last = count < PER_PAGE || runs.iter().any(|run| run.created_at < walk.since);
         let attempts: Vec<Attempt> = runs
             .into_iter()
             .filter(|run| run.run_started_at >= walk.due.record_from)
@@ -293,34 +315,57 @@ impl Collector {
                 self.store.fetched_attempt(fetch, &run.into(), now).await
             }
             Kind::Jobs => {
-                let (page, mut jobs) = match self.jobs.take() {
-                    Some((reading, page, jobs)) if reading == *fetch => (page, jobs),
-                    _ => (1, Vec::new()),
+                let mut reading = match self.reading.take() {
+                    Some(reading) if reading.fetch == *fetch => reading,
+                    _ => Reading {
+                        fetch: fetch.clone(),
+                        page: 1,
+                        jobs: Vec::new(),
+                        unreadable: 0,
+                    },
                 };
                 let client = self.client().await?;
-                let next = match client.job_page(repo, *run_id, *number, page).await {
+                let next = match client.job_page(repo, *run_id, *number, reading.page).await {
                     Ok(next) => next,
                     Err(e) => {
-                        self.jobs = Some((fetch.clone(), page, jobs));
+                        self.reading = Some(reading);
                         return Err(e);
                     }
                 };
-                let last = next.jobs.len() < PER_PAGE;
-                for job in next.jobs.into_iter().map(timing::Job::from) {
+                let last = next.jobs.count() < PER_PAGE;
+                skipped(
+                    &format!("{repo} の run {run_id} の job"),
+                    &next.jobs.unreadable,
+                );
+                reading.unreadable += next.jobs.unreadable.len();
+                for job in next.jobs.read.into_iter().map(timing::Job::from) {
                     // 聞いている間に job が増えると、同じ job が次のページにも出る。
-                    if jobs.iter().all(|seen| seen.id != job.id) {
-                        jobs.push(job);
+                    if reading.jobs.iter().all(|seen| seen.id != job.id) {
+                        reading.jobs.push(job);
                     }
                 }
-                if !last && jobs.len() < next.total_count {
-                    self.jobs = Some((fetch.clone(), page + 1, jobs));
+                if !last && reading.jobs.len() + reading.unreadable < next.total_count {
+                    reading.page += 1;
+                    self.reading = Some(reading);
                     return Ok(());
                 }
                 let now = (self.clock)();
-                self.store.fetched_jobs(fetch, &jobs, now).await
+                let whole = reading.unreadable == 0;
+                self.store
+                    .fetched_jobs(fetch, &reading.jobs, whole, now)
+                    .await
             }
             Kind::Annotations => {
-                let notes = self.client().await?.annotations(repo, *job).await?;
+                let notes = match self.client().await?.annotations(repo, *job).await {
+                    // 読む権限が無い。聞き直しても変わらないので、見分けられない物とする。
+                    Err(Error::Rejected { status, path, .. })
+                        if status.as_u16() == 403 && !path.starts_with(APP_ITSELF) =>
+                    {
+                        tracing::warn!("job {job} の注記を読む権限が無い（Checks の読み取り）");
+                        Vec::new()
+                    }
+                    notes => notes?,
+                };
                 let messages = notes.iter().filter_map(|note| note.message.as_deref());
                 let reason = CancelReason::from_messages(messages);
                 if reason == CancelReason::Unclear {
@@ -338,7 +383,7 @@ impl Collector {
     /// 取れなかった時に、何を待つかを決める。
     async fn failed(&mut self, target: Target, e: Error) -> Result<Step, store::Error> {
         let now = (self.clock)();
-        let limit = match e {
+        let refused = match e {
             Error::Store(e) => return Err(e),
             Error::Waiting(wait) => {
                 if wait.until > now + LONGEST_SLEEP {
@@ -348,12 +393,19 @@ impl Collector {
             }
             Error::Transport(_) | Error::TimedOut => {
                 let until = self.hold(now, &e);
-                if self.failures.is_multiple_of(STUCK) {
-                    self.put_off(target, &e, None, now).await?;
+                let stuck = self.stuck.entry(target.clone()).or_default();
+                *stuck += 1;
+                if stuck.is_multiple_of(STUCK) {
+                    self.put_off(target, &e, false, now).await?;
                 }
                 return Ok(Step::Wait(until));
             }
             Error::BadKey(_) | Error::NotInstalled | Error::MalformedToken => {
+                self.client = None;
+                return Ok(Step::Wait(self.hold(now, &e)));
+            }
+            // token を取れなかった。聞いていた物のせいではない。
+            Error::Rejected { ref path, .. } if path.starts_with(APP_ITSELF) => {
                 self.client = None;
                 return Ok(Step::Wait(self.hold(now, &e)));
             }
@@ -362,15 +414,13 @@ impl Collector {
                     self.client = None;
                     return Ok(Step::Wait(self.hold(now, &e)));
                 }
-                404 | 410 => Some(3),
-                500.. => None,
-                _ => Some(8),
+                status => status < 500,
             },
-            Error::Malformed { .. } => Some(8),
+            Error::Malformed { .. } => true,
         };
         // GitHub は答えた。だめなのは、この 1 件だけ。
         self.failures = 0;
-        self.put_off(target, &e, limit, now).await?;
+        self.put_off(target, &e, refused, now).await?;
         Ok(Step::Moved)
     }
 
@@ -388,7 +438,7 @@ impl Collector {
         &mut self,
         target: Target,
         e: &Error,
-        limit: Option<u32>,
+        refused: bool,
         now: OffsetDateTime,
     ) -> Result<(), store::Error> {
         let error = e.to_string();
@@ -399,12 +449,30 @@ impl Collector {
                 self.store.list_failed(&repo, &error, now).await
             }
             Target::Fetch(fetch) => {
-                self.jobs = None;
-                let gave_up = self.store.fetch_failed(&fetch, &error, limit, now).await?;
+                self.reading = None;
+                let failure = Failure {
+                    error: &error,
+                    refused,
+                };
+                let gave_up = self.store.fetch_failed(&fetch, failure, now).await?;
                 let end = if gave_up { "（あきらめた）" } else { "" };
                 tracing::warn!("{error}{end}");
                 Ok(())
             }
+        }
+    }
+
+    /// 一覧だけで窓の半分を越えるなら、知らせる。残りで job を聞くので、run の多い日に追いつかなくなる。
+    fn warn_of_the_lists(&self) {
+        let repos = self.known.len() + 1;
+        let window = self.config.windows[3];
+        let every = self.config.interval.whole_seconds().max(1);
+        let lists = repos as i64 * window.length.whole_seconds() / every;
+        if lists * 2 > window.calls as i64 {
+            tracing::warn!(
+                "一覧だけで 1 時間に {lists} 回聞く（上限は {} 回）。ACTIONS_STOPWATCH_INTERVAL を長くする",
+                window.calls
+            );
         }
     }
 
@@ -416,6 +484,15 @@ impl Collector {
                 .authenticated(self.config.credentials.auth().await?),
         };
         Ok(self.client.insert(client))
+    }
+}
+
+/// 読めずに飛ばした物を、記録に残す。
+fn skipped(what: &str, unreadable: &[Unreadable]) {
+    if let Some(Unreadable { id, error }) = unreadable.first() {
+        let count = unreadable.len();
+        let id = id.map_or_else(|| "番号も読めない".to_owned(), |id| format!("{id} など"));
+        tracing::warn!("{what}を {count} 件、読めずに飛ばした（{id}）: {error}");
     }
 }
 

@@ -26,7 +26,7 @@ use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
 
 pub use listing::DueList;
-pub use queue::{Fetch, Kind};
+pub use queue::{Failure, Fetch, Kind};
 pub use repos::Repo;
 pub use runs::{Kept, Place};
 
@@ -112,7 +112,8 @@ impl Store {
     /// 試み 1 つと、その job をみな残す。何度残しても同じ結果になる。
     ///
     /// 欠けた答えで、前に残した物を消さない（GitHub は、古い run の step を先に消す）。終わった試みは、
-    /// 終わっていない頃の答えでも、job の無い答えでも書き替えない。
+    /// 終わっていない頃の答えでも、job の無い答えでも書き替えない。承認待ち（`action_required`）で終わった物だけは、
+    /// 承認されると同じ試みのまま動き出すので、書き替える。
     pub async fn save(
         &self,
         repo: &RepoName,
@@ -140,7 +141,8 @@ async fn write_attempt(
              on conflict do update set
                status = excluded.status, conclusion = excluded.conclusion,
                started_at = excluded.started_at, updated_at = excluded.updated_at, ended_at = excluded.ended_at
-             where attempts.ended_at is null or (excluded.ended_at is not null and ?15)",
+             where attempts.ended_at is null or (excluded.ended_at is not null and ?15)
+               or (attempts.conclusion = 'action_required' and excluded.conclusion is not 'action_required')",
         )
         .bind(attempt.run_id.cast_signed())
         .bind(attempt.number)
