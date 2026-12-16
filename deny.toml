@@ -14,6 +14,7 @@ allow = [
   "BSD-3-Clause",
 ]
 exceptions = [
-  # Mozilla の根の証明書の一覧（code ではなくデータ）。配る時に、この license の文を添える。
+  # Mozilla の根の証明書の一覧（code ではなくデータ）。GitHub に HTTPS で聞く時に、相手の証明書を確かめるために要る。
+  # 条件は、配る時に license の文を添えることだけ（image に入れる）。Product Manager が、この crate だけに許すと決めた。
   { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
 ]
