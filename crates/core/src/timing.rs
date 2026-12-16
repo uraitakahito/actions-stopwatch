@@ -72,6 +72,9 @@ pub struct Job {
     pub created_at: OffsetDateTime,
     pub started_at: Option<OffsetDateTime>,
     pub completed_at: Option<OffsetDateTime>,
+    /// 付いた runner の名。付かなかった job では `None`。
+    pub runner: Option<String>,
+    /// 数か月前の run では、動いた job でも空のことがある。
     pub steps: Vec<Step>,
 }
 
@@ -139,12 +142,12 @@ impl Job {
             Status::Held => Phase::Held,
             Status::InProgress => Phase::Running,
             Status::Completed
-                if self.conclusion == Some(Conclusion::Cancelled) && self.steps.is_empty() =>
+                if self.conclusion == Some(Conclusion::Cancelled) && self.runner.is_none() =>
             {
                 Phase::NeverStarted
             }
             // 承認を断られた job など。動いていないので、実行に数えない。
-            Status::Completed if self.steps.is_empty() => Phase::Held,
+            Status::Completed if self.runner.is_none() => Phase::Held,
             Status::Completed => Phase::Finished,
         }
     }
@@ -252,6 +255,7 @@ mod tests {
             created_at: at(0),
             started_at: Some(at(10)),
             completed_at: None,
+            runner: Some("GitHub Actions 1".into()),
             steps: vec![step()],
         }
     }
@@ -282,6 +286,7 @@ mod tests {
         let mut queued = job(Status::Queued, None);
         // 待っている job の started_at には、作られた時刻が入っている。
         queued.started_at = Some(at(0));
+        queued.runner = None;
         queued.steps.clear();
         let t = queued.timing(at(300));
         assert_eq!(t.phase, Phase::WaitingForRunner);
@@ -298,6 +303,7 @@ mod tests {
         let mut j = job(Status::Completed, Some(Conclusion::Cancelled));
         j.started_at = Some(at(0));
         j.completed_at = Some(at(900));
+        j.runner = None;
         j.steps.clear();
         let t = j.timing(at(1000));
         assert_eq!(t.phase, Phase::NeverStarted);
@@ -325,13 +331,27 @@ mod tests {
     }
 
     #[test]
-    fn job_that_ended_without_a_step_did_not_run() {
+    fn job_that_ended_without_a_runner_did_not_run() {
         let mut j = job(Status::Completed, Some(Conclusion::Failure));
         j.completed_at = Some(at(900));
+        j.runner = None;
         j.steps.clear();
         let t = j.timing(at(1000));
         assert_eq!(t.phase, Phase::Held);
         assert_eq!((t.waiting, t.running), (None, None));
+    }
+
+    #[test]
+    fn job_whose_steps_are_missing_still_ran() {
+        for conclusion in [Conclusion::Success, Conclusion::Cancelled] {
+            let mut j = job(Status::Completed, Some(conclusion));
+            j.completed_at = Some(at(70));
+            j.steps.clear();
+            let t = j.timing(at(1000));
+            assert_eq!(t.phase, Phase::Finished);
+            assert_eq!(t.waiting, Some(span(0, 10)));
+            assert_eq!(t.running, Some(span(10, 70)));
+        }
     }
 
     #[test]

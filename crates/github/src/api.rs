@@ -55,6 +55,8 @@ pub struct Job {
     pub started_at: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub completed_at: Option<OffsetDateTime>,
+    /// runner が付かなかった job では、`null` か空の字。
+    pub runner_name: Option<String>,
     #[serde(default)]
     pub steps: Vec<Step>,
 }
@@ -136,6 +138,7 @@ impl From<Job> for timing::Job {
             created_at: job.created_at,
             started_at: job.started_at,
             completed_at: job.completed_at,
+            runner: job.runner_name.filter(|name| !name.is_empty()),
             steps: job.steps.into_iter().map(Into::into).collect(),
         }
     }
