@@ -76,22 +76,17 @@ fn render_attempt(
     offset: UtcOffset,
 ) {
     let sum = AttemptTiming::of(jobs, now);
-    let workflow = attempt
-        .workflow
-        .rsplit('/')
-        .next()
-        .unwrap_or(&attempt.workflow);
     // String への write! は落ちない。
     let _ = writeln!(
         out,
         "{workflow} #{number} 試み {attempt}  {state}  {start} から  待ち {waiting}  実行 {running}  （{event}・{branch}）",
         number = attempt.run_number,
         attempt = attempt.number,
-        state = run_state(attempt),
+        state = run_state(attempt.status, attempt.conclusion),
         start = clock(attempt.started_at, offset),
         waiting = minutes(total(&sum.waiting)),
         running = minutes(total(&sum.running)),
-        workflow = printable(workflow),
+        workflow = printable(workflow_name(&attempt.workflow)),
         event = printable(&attempt.event),
         branch = printable(attempt.branch.as_deref().unwrap_or("-")),
     );
@@ -119,8 +114,13 @@ fn render_attempt(
     let _ = writeln!(out, "  {}/attempts/{}\n", attempt.url, attempt.number);
 }
 
-fn run_state(attempt: &Attempt) -> &'static str {
-    match (attempt.status, attempt.conclusion) {
+/// `.github/workflows/ci.yml` の `ci.yml`。
+pub fn workflow_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub fn run_state(status: Status, conclusion: Option<Conclusion>) -> &'static str {
+    match (status, conclusion) {
         (Status::Queued, _) => "待っている",
         (Status::InProgress, _) => "動いている",
         (Status::Completed, Some(Conclusion::Success)) => "通った",
@@ -155,7 +155,7 @@ pub fn printable(text: &str) -> String {
 }
 
 /// `分:秒`。1 時間を越えても分のまま（`75:03`）。
-fn minutes(d: Duration) -> String {
+pub fn minutes(d: Duration) -> String {
     let seconds = d.whole_seconds();
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }

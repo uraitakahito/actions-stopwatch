@@ -1,5 +1,6 @@
 //! `actions-stopwatch` の命令の中身。出す字を返し、print は main.rs がする。
 
+mod api;
 mod check_app;
 mod probe;
 
@@ -11,6 +12,7 @@ use actions_stopwatch_store::Store;
 use clap::{Args, Parser, Subcommand};
 use time::{OffsetDateTime, UtcOffset};
 
+use api::Api;
 use probe::Stopped;
 
 /// GitHub Actions の待ちと実行の時間を測る。
@@ -44,13 +46,73 @@ enum Command {
         /// App が入っているかを見る repo（owner/name）。1 つでも入っていなければ、失敗で終わる
         repos: Vec<RepoName>,
     },
+    /// 測る repo を足す・並べる・外す（API の server に頼む）
+    Repo {
+        #[command(subcommand)]
+        command: RepoCommand,
+    },
+    /// 残した run を、新しい順に並べる（API の server に聞く）
+    Runs {
+        #[command(flatten)]
+        api: ApiArgs,
+        /// この repo の run だけ（owner/name）
+        #[arg(long)]
+        repo: Option<RepoName>,
+        /// 新しい方から何本まで（流し直した run は、試みごとに 1 本）
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=1000))]
+        limit: u16,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RepoCommand {
+    /// 測る repo を足す（もう足してあれば、何も変わらない）
+    Add {
+        #[command(flatten)]
+        api: ApiArgs,
+        /// 足す repo（owner/name）
+        repo: RepoName,
+    },
+    /// 記録のある repo を並べる
+    List {
+        #[command(flatten)]
+        api: ApiArgs,
+    },
+    /// 測るのをやめ、その repo の記録もみな消す（戻せない）
+    Remove {
+        #[command(flatten)]
+        api: ApiArgs,
+        /// 外す repo（owner/name）
+        repo: RepoName,
+        /// 記録もみな消してよい（付けなければ、何もせずに終わる）
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Args)]
+struct ApiArgs {
+    /// API の server の URL
+    #[arg(
+        long = "api",
+        value_name = "URL",
+        env = "ACTIONS_STOPWATCH_URL",
+        default_value = "http://127.0.0.1:8809"
+    )]
+    url: String,
 }
 
 #[derive(Debug, Args)]
 struct AppArgs {
     /// GitHub App の App ID
-    #[arg(long, env = "ACTIONS_STOPWATCH_APP_ID")]
-    app_id: u64,
+    // 数にするのは check_app。ここで数にすると、間違えて渡された鍵の中身を clap が誤りの文に出す。
+    #[arg(
+        long,
+        env = "ACTIONS_STOPWATCH_APP_ID",
+        hide_env_values = true,
+        allow_hyphen_values = true
+    )]
+    app_id: String,
     /// GitHub App の秘密鍵（GitHub が落とす .pem）の file
     // 間違えて鍵の中身を渡されても、clap に出させない（環境変数の値も、`-` で始まる「知らない引数」も）。
     #[arg(
@@ -70,6 +132,18 @@ pub struct Outcome {
     pub error: Option<String>,
 }
 
+impl From<Result<String, String>> for Outcome {
+    fn from(result: Result<String, String>) -> Self {
+        match result {
+            Ok(shown) => Self { shown, error: None },
+            Err(e) => Self {
+                error: Some(e),
+                ..Self::default()
+            },
+        }
+    }
+}
+
 pub async fn run(cli: Cli, now: OffsetDateTime, offset: UtcOffset) -> Outcome {
     run_with(cli, Client::new(), now, offset).await
 }
@@ -83,6 +157,12 @@ pub async fn run_with(
 ) -> Outcome {
     match cli.command {
         Command::CheckApp { app, repos } => check_app::run(&app, &repos, client, offset).await,
+        Command::Repo { command } => repo(command, offset).await.into(),
+        Command::Runs { api, repo, limit } => match Api::new(&api.url) {
+            Ok(api) => api.runs(repo.as_ref(), limit, now, offset).await,
+            Err(e) => Err(e),
+        }
+        .into(),
         Command::Probe {
             repo,
             runs,
@@ -119,6 +199,23 @@ pub async fn run_with(
             };
             Outcome { shown, error }
         }
+    }
+}
+
+async fn repo(command: RepoCommand, offset: UtcOffset) -> Result<String, String> {
+    match command {
+        RepoCommand::Add { api, repo } => Api::new(&api.url)?.add_repo(&repo, offset).await,
+        RepoCommand::List { api } => Api::new(&api.url)?.list_repos(offset).await,
+        RepoCommand::Remove {
+            repo, yes: false, ..
+        } => Err(format!(
+            "何も消していない。{repo} を外すと、残した run の記録もみな消え、戻せない。よければ --yes を付けて打ち直す"
+        )),
+        RepoCommand::Remove {
+            api,
+            repo,
+            yes: true,
+        } => Api::new(&api.url)?.remove_repo(&repo).await,
     }
 }
 
@@ -187,6 +284,26 @@ mod tests {
         assert_eq!(kept.len(), 1);
     }
 
+    const PASTED: &str = "-----BEGIN RSA PRIVATE KEY-----\nhimitsu\n";
+
+    #[tokio::test]
+    async fn a_key_given_as_the_app_id_is_not_shown() {
+        let args = [
+            "actions-stopwatch",
+            "check-app",
+            "--app-key-file=x",
+            "--app-id",
+        ];
+        let cli = Cli::try_parse_from(args.into_iter().chain([PASTED])).unwrap();
+        let client = Client::at("http://127.0.0.1:1");
+        let out = run_with(cli, client, OffsetDateTime::now_utc(), UtcOffset::UTC).await;
+        let error = out.error.unwrap();
+        assert!(
+            error.contains("App ID は数字") && !error.contains("himitsu"),
+            "{error}"
+        );
+    }
+
     async fn check_app(fake: &Fake, key_file: &Path) -> Outcome {
         let cli = Cli::parse_from([
             "actions-stopwatch",
@@ -210,7 +327,7 @@ mod tests {
         let out = check_app(&fake, &key_file).await;
         assert!(out.error.unwrap().contains("鍵の file を読めない"));
         // path の代わりに、鍵の中身を渡した。
-        let pasted = Path::new("-----BEGIN RSA PRIVATE KEY-----\nhimitsu\n");
+        let pasted = Path::new(PASTED);
         let error = check_app(&fake, pasted).await.error.unwrap();
         assert!(error.contains("path を渡す") && !error.contains("himitsu"));
         tokio::fs::write(&key_file, "himitsu").await.unwrap();

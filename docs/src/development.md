@@ -23,7 +23,7 @@
 
 push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書く。CI の job には、どれも `timeout-minutes` を付ける。
 
-main には、CI の `test`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
+main には、CI の `test`・`model`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
 
 ## crate
 
@@ -44,7 +44,7 @@ main には、CI の `test`・`advisories`・`docs` がみな通らないと mer
 
 | 操作 | 道 | 中身 |
 |---|---|---|
-| `GetHealth` | `GET /healthz` | 動いているかと、server の今の時刻 |
+| `GetHealth` | `GET /healthz` | 動いているかと、server の版・今の時刻 |
 | `PutRepo` | `PUT /api/repos/{owner}/{name}` | 測る repo を足す |
 | `ListRepos` | `GET /api/repos` | 記録のある repo をみな |
 | `RemoveRepo` | `DELETE /api/repos/{owner}/{name}` | 測るのをやめ、その repo の記録もみな消す（戻せない） |
