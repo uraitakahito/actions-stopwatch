@@ -1,6 +1,5 @@
 //! 起動役を、server と収集の代わりの script の隣に置いて起こす。
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -10,33 +9,33 @@ use tokio::process::{Child, Command};
 use tokio::time::sleep;
 
 /// 起きたことを書き、合図を受けたらそう書いて終わる。
-const OBEYS: &str = r#"trap 'echo stopped >> "$0.log"; exit 0' TERM
-echo "started $$" >> "$0.log"
-while :; do sleep 0.05; done"#;
+const OBEYS: &str = "obeys.sh";
 /// 合図を受けても終わらない。
-const STUBBORN: &str = r#"trap '' TERM
-echo "started $$" >> "$0.log"
-while :; do sleep 0.05; done"#;
+const STUBBORN: &str = "stubborn.sh";
+/// 起きてすぐ落ちる。
+const DIES: &str = "dies.sh";
 
-async fn script(dir: &TempDir, name: &str, body: &str) {
-    let path = dir.path().join(name);
-    tokio::fs::write(&path, format!("#!/bin/sh\n{body}\n"))
-        .await
-        .unwrap();
-    let executable = std::fs::Permissions::from_mode(0o755);
-    tokio::fs::set_permissions(&path, executable).await.unwrap();
-}
-
+/// 起こす物は、試験の中で書かない。書いている間に並んで走る試験が fork すると、書き込みの fd が
+/// 子に残り、Linux では起こせなくなる（Text file busy）。
 async fn launch(server: &str, collector: &str) -> (TempDir, Child) {
-    let dir = tempfile::tempdir().unwrap();
-    script(&dir, "actions-stopwatch-server", server).await;
-    script(&dir, "actions-stopwatch-collector", collector).await;
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
+    for (name, program) in [
+        ("actions-stopwatch-server", server),
+        ("actions-stopwatch-collector", collector),
+    ] {
+        tokio::fs::symlink(programs.join(program), dir.path().join(name))
+            .await
+            .unwrap();
+    }
+    // 起動役は自分の隣の 2 つを起こす。symlink では元の場所の隣を見るので、hard link にする。
     let launcher = dir.path().join("launcher");
-    tokio::fs::copy(env!("CARGO_BIN_EXE_actions-stopwatch-launcher"), &launcher)
+    tokio::fs::hard_link(env!("CARGO_BIN_EXE_actions-stopwatch-launcher"), &launcher)
         .await
         .unwrap();
     let child = Command::new(launcher)
         .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
         .unwrap();
@@ -111,7 +110,7 @@ async fn does_not_wait_forever_for_one_that_ignores_the_signal() {
 
 #[tokio::test]
 async fn stops_at_once_while_it_waits_to_start_one_again() {
-    let (dir, mut launcher) = launch(OBEYS, r#"echo started >> "$0.log"; exit 1"#).await;
+    let (dir, mut launcher) = launch(OBEYS, DIES).await;
     wait_for(dir.path(), "actions-stopwatch-server", 1).await;
     // 続けて落ちる間は、起こし直すまでの間が延びる（1 秒・2 秒・4 秒）。
     wait_for(dir.path(), "actions-stopwatch-collector", 3).await;

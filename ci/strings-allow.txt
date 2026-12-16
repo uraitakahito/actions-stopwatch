@@ -1,1 +1,5 @@
 # strings-deny.txt に当たっても通してよい字（grep -E の 1 行 1 つ。訳を上の行に書く）。足すのは PR で。
+# ring（TLS の暗号）のアセンブリに埋まっている、作者の表示。
+by <appro@openssl\.org>$
+# webpki-roots の、公開の根の証明書の中の連絡先。
+^info@e-szigno\.hu
