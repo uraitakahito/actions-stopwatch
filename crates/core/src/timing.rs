@@ -240,7 +240,7 @@ impl Job {
     /// 前の試みから引き継がれた job は、この試みで作られた時には、もう終わっている。初めの試みには引き継ぐ元が無い。
     ///
     /// 始まりで見分けないのは、動いた job の始まりが、作られた時刻の 1 秒前に書かれることがあるため。
-    fn is_carried_over(&self) -> bool {
+    pub fn is_carried_over(&self) -> bool {
         self.attempt > 1
             && self.status == Status::Completed
             && self.completed_at.is_some_and(|c| c <= self.created_at)

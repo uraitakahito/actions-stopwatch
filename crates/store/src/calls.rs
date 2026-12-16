@@ -1,7 +1,7 @@
 //! GitHub に送った要求の記録と、次に送ってよい時。
 
 use actions_stopwatch_core::pace::{
-    Hold, Limit, MAX_HOLD, Reply, WINDOWS, Wait, reply_hold, window_wait,
+    Hold, Limit, MAX_HOLD, Reply, Wait, Window, has_spare, reply_hold, window_wait,
 };
 use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
@@ -22,18 +22,18 @@ impl Store {
             tx.commit().await?;
             return Ok(Err(hold.into()));
         }
-        let longest = WINDOWS.iter().map(|w| w.length).max().unwrap_or_default();
+        let longest = self
+            .windows
+            .iter()
+            .map(|w| w.length)
+            .max()
+            .unwrap_or_default();
         sqlx::query("delete from api_calls where at <= ?1")
             .bind(millis(now - longest))
             .execute(&mut *tx)
             .await?;
-        let sent = sqlx::query_scalar("select at from api_calls order by at")
-            .fetch_all(&mut *tx)
-            .await?
-            .into_iter()
-            .map(from_millis)
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(wait) = window_wait(&WINDOWS, &sent, now) {
+        let sent = sent(&mut tx).await?;
+        if let Some(wait) = window_wait(&self.windows, &sent, now) {
             tx.commit().await?;
             return Ok(Err(wait));
         }
@@ -86,6 +86,25 @@ impl Store {
         tx.commit().await?;
         Ok(hold)
     }
+}
+
+/// 送った時刻を、古い順に。
+async fn sent(db: &mut SqliteConnection) -> Result<Vec<OffsetDateTime>, sqlx::Error> {
+    sqlx::query_scalar("select at from api_calls order by at")
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(from_millis)
+        .collect()
+}
+
+/// 急がない物を、今送ってよいか。
+pub(crate) async fn spare(
+    db: &mut SqliteConnection,
+    windows: &[Window],
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    Ok(has_spare(windows, &sent(db).await?, now))
 }
 
 /// 時計が戻されると、残した時刻が今より先になる。そのままでは、戻った分が過ぎるまで送れないので、今に寄せる。

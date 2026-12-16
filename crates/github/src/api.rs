@@ -2,7 +2,9 @@
 
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Conclusion, Status};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use time::OffsetDateTime;
 
 /// App が入っている所（`GET /app/installations`）。
@@ -44,9 +46,66 @@ pub struct InstalledRepo {
 }
 
 /// run の一覧（`GET /repos/{repo}/actions/runs`）。
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct RunPage {
-    pub workflow_runs: Vec<Run>,
+    pub workflow_runs: Items<Run>,
+}
+
+/// 並びの 1 ページ。読めない形の物が混ざっても、ほかの物は読む。
+#[derive(Debug)]
+pub struct Items<T> {
+    pub read: Vec<T>,
+    pub unreadable: Vec<Unreadable>,
+}
+
+/// 読めない形だった物。
+#[derive(Debug)]
+pub struct Unreadable {
+    pub id: Option<u64>,
+    pub error: serde_json::Error,
+}
+
+impl<T> Items<T> {
+    /// 応答に並んでいた数。終わりのページかは、これで決める。
+    pub fn count(&self) -> usize {
+        self.read.len() + self.unreadable.len()
+    }
+
+    /// 読めた物が 1 つも無ければ、応答の形が変わっているので、誤りにする。
+    pub fn some(mut self) -> Result<Self, serde_json::Error> {
+        match self.unreadable.pop() {
+            Some(last) if self.read.is_empty() => Err(last.error),
+            last => {
+                self.unreadable.extend(last);
+                Ok(self)
+            }
+        }
+    }
+
+    /// 読めない物が 1 つでもあれば、誤りにする。
+    pub fn all(mut self) -> Result<Vec<T>, serde_json::Error> {
+        match self.unreadable.pop() {
+            Some(last) => Err(last.error),
+            None => Ok(self.read),
+        }
+    }
+}
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Items<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut items = Self {
+            read: Vec::new(),
+            unreadable: Vec::new(),
+        };
+        for value in Vec::<Value>::deserialize(d)? {
+            let id = value.get("id").and_then(Value::as_u64);
+            match serde_json::from_value(value) {
+                Ok(item) => items.read.push(item),
+                Err(error) => items.unreadable.push(Unreadable { id, error }),
+            }
+        }
+        Ok(items)
+    }
 }
 
 /// run の試み 1 つ。一覧に並ぶのは、run ごとにいちばん新しい試みだけ。
@@ -66,6 +125,7 @@ pub struct Run {
     #[serde(default, deserialize_with = "conclusion")]
     pub conclusion: Option<Conclusion>,
     pub html_url: String,
+    pub repository: Option<Repository>,
     /// 一覧では run が作られた時刻、`/attempts/{n}` ではその試みが作られた時刻。聞く口で意味が変わる。
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -76,17 +136,23 @@ pub struct Run {
     pub updated_at: OffsetDateTime,
 }
 
+/// run の在る repo。名が変わっていれば、ここに新しい名が出る。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Repository {
+    pub full_name: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Commit {
     pub message: String,
 }
 
 /// 試み 1 つの job の一覧（`GET /repos/{repo}/actions/runs/{id}/attempts/{n}/jobs`）。
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct JobPage {
     /// ページに分ける前の数。
     pub total_count: usize,
-    pub jobs: Vec<Job>,
+    pub jobs: Items<Job>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -181,4 +247,10 @@ impl From<Step> for timing::Step {
             completed_at: step.completed_at,
         }
     }
+}
+
+/// job に付いた注記。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Annotation {
+    pub message: Option<String>,
 }

@@ -19,7 +19,10 @@ use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use time::OffsetDateTime;
 
-use crate::api::{Installation, InstalledRepos, Job, JobPage, RateLimit, RateLimits, Run, RunPage};
+use crate::api::{
+    Annotation, Installation, InstalledRepos, Items, Job, JobPage, RateLimit, RateLimits, Run,
+    RunPage,
+};
 use crate::auth::{Auth, BadKey, InstallationToken, Secret};
 
 const BASE: &str = "https://api.github.com";
@@ -27,7 +30,8 @@ const BASE: &str = "https://api.github.com";
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// 応答の本文の大きさの上限。job 100 個の応答でも 1 MB ほど。
 const MAX_BODY: usize = 16 * 1024 * 1024;
-const PER_PAGE: usize = 100;
+/// 一覧の 1 ページの件数。これに満たないページは、終わりのページ。
+pub const PER_PAGE: usize = 100;
 /// 名の変わった repo は、GitHub が新しい path を教える。1 度だけたどる。
 const MAX_MOVES: usize = 1;
 
@@ -212,28 +216,29 @@ impl Client {
 
     /// 新しい順に、直近の run を `limit` 件まで（100 まで）。
     pub async fn recent_runs(&mut self, repo: &RepoName, limit: u8) -> Result<Vec<Run>, Error> {
-        let page: RunPage = self
-            .get(&format!("/repos/{repo}/actions/runs?per_page={limit}"))
-            .await?;
-        Ok(page.workflow_runs)
+        let path = format!("/repos/{repo}/actions/runs?per_page={limit}");
+        let page: RunPage = self.get(&path).await?;
+        page.workflow_runs.all().map_err(malformed(&path))
     }
 
-    /// run の一覧の 1 ページ（1 から）。新しい順に 100 件ずつ。
+    /// run の一覧の 1 ページ（1 から）。新しい順に 100 件ずつ。読めない形の run は、読めた物と分けて返す。
     pub async fn runs(
         &mut self,
         repo: &RepoName,
         page: u32,
         etag: Option<&str>,
-    ) -> Result<Answer<Vec<Run>>, Error> {
+    ) -> Result<Answer<Items<Run>>, Error> {
         let path = format!("/repos/{repo}/actions/runs?per_page={PER_PAGE}&page={page}");
         Ok(match self.ask(&path, etag).await? {
             Answer::Unchanged => Answer::Unchanged,
             Answer::New { value, etag } => {
                 let RunPage { workflow_runs } = value;
-                Answer::New {
-                    value: workflow_runs,
-                    etag,
-                }
+                // 後ろのページには 1 件しか無いことがある。読めない 1 件で、一覧を止めない。
+                let value = match page {
+                    1 => workflow_runs.some().map_err(malformed(&path))?,
+                    _ => workflow_runs,
+                };
+                Answer::New { value, etag }
             }
         })
     }
@@ -251,6 +256,25 @@ impl Client {
         .await
     }
 
+    /// run のいちばん新しい試み。
+    pub async fn run(&mut self, repo: &RepoName, id: u64) -> Result<Run, Error> {
+        self.get(&format!("/repos/{repo}/actions/runs/{id}")).await
+    }
+
+    /// 試み 1 つの job の 1 ページ（1 から）。読めない形の job は、読めた物と分けて返す。
+    pub async fn job_page(
+        &mut self,
+        repo: &RepoName,
+        id: u64,
+        attempt: u32,
+        page: u32,
+    ) -> Result<JobPage, Error> {
+        let path = jobs_path(repo, id, attempt, page);
+        let JobPage { total_count, jobs } = self.get(&path).await?;
+        let jobs = jobs.some().map_err(malformed(&path))?;
+        Ok(JobPage { total_count, jobs })
+    }
+
     /// 試み 1 つの job をみな。100 個を越えたらページをめくる。
     /// 途中のページで待ちになると、読めた分も捨てる。窓が 1 度に通す 5 ページ（500 個）を越える試みは、読み終われない。
     pub async fn jobs(
@@ -263,18 +287,28 @@ impl Client {
         // 聞いている間に job が増えると、同じ job が次のページにも出る。
         let mut seen = HashSet::new();
         for page in 1.. {
-            let next: JobPage = self
-                .get(&format!(
-                    "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
-                ))
-                .await?;
-            let empty = next.jobs.is_empty();
-            jobs.extend(next.jobs.into_iter().filter(|job| seen.insert(job.id)));
+            let next = self.job_page(repo, id, attempt, page).await?;
+            let read = next.jobs.all();
+            let read = read.map_err(malformed(&jobs_path(repo, id, attempt, page)))?;
+            let empty = read.is_empty();
+            jobs.extend(read.into_iter().filter(|job| seen.insert(job.id)));
             if empty || jobs.len() >= next.total_count {
                 break;
             }
         }
         Ok(jobs)
+    }
+
+    /// job に付いた注記（取り消された訳が、ここにだけ出る）。1 ページ目だけ。
+    pub async fn annotations(
+        &mut self,
+        repo: &RepoName,
+        job: u64,
+    ) -> Result<Vec<Annotation>, Error> {
+        self.get(&format!(
+            "/repos/{repo}/check-runs/{job}/annotations?per_page={PER_PAGE}"
+        ))
+        .await
     }
 
     async fn get<T: DeserializeOwned>(&mut self, path: &str) -> Result<T, Error> {
@@ -462,10 +496,20 @@ fn authorization(secret: &Secret) -> Result<HeaderValue, Error> {
 }
 
 fn read<T: DeserializeOwned>(path: &str, body: &[u8]) -> Result<T, Error> {
-    serde_json::from_slice(body).map_err(|source| Error::Malformed {
+    serde_json::from_slice(body).map_err(malformed(path))
+}
+
+fn malformed(path: &str) -> impl Fn(serde_json::Error) -> Error {
+    move |source| Error::Malformed {
         path: path.to_owned(),
         source,
-    })
+    }
+}
+
+fn jobs_path(repo: &RepoName, id: u64, attempt: u32, page: u32) -> String {
+    format!(
+        "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
+    )
 }
 
 fn refused(status: StatusCode, path: &str, headers: &HeaderMap) -> Error {

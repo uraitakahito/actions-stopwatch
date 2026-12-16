@@ -32,6 +32,7 @@ main には、CI の `test`・`model`・`advisories`・`docs` がみな通らな
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
 | `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ちも残す |
+| `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
 | `crates/actions-stopwatch-sdk`・`crates/actions-stopwatch-client` | 定義から作った server の骨と、呼ぶ側。手で直さない |
@@ -55,6 +56,28 @@ main には、CI の `test`・`model`・`advisories`・`docs` がみな通らな
 時刻は RFC 3339。GitHub の `status`・`conclusion` は enum にせず字で返す（GitHub が語を足しても、読む側が壊れない）。
 
 server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必ず渡す）、待ち受ける所は `ACTIONS_STOPWATCH_LISTEN`（既定は `127.0.0.1:8809`）。認証は無いので、`Host` が `127.0.0.1`・`localhost` でない要求と、browser の中のページからの書く要求を断る。
+
+## 収集
+
+`actions-stopwatch-collector` は、server と同じ DB に書く。2 つの process は DB だけでつながる。環境変数で決める。
+
+| 環境変数 | 中身 |
+|---|---|
+| `ACTIONS_STOPWATCH_DB` | DB の path（必ず渡す） |
+| `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` | GitHub App の番号と、秘密鍵の file。認証が通らなくなると file を読み直すので、鍵は置き替えるだけでよい |
+| `ACTIONS_STOPWATCH_TOKEN` | App の代わりに使う token（手元の試し用）。App の 2 つと一緒には渡せない |
+| `ACTIONS_STOPWATCH_INTERVAL` | repo ごとに一覧を聞く間の秒数（10〜3600。既定は 120）。測る repo が多く、一覧だけで 1 時間の窓の半分を越えると、記録に警告が出る |
+| `ACTIONS_STOPWATCH_CALLS` | 下の 4 つの窓の回数（既定は `5,20,120,500`） |
+
+聞く順は、一覧 → 試み → job → 注記。要求は 1 つずつ送り、何を取り終えたかは DB に残すので、いつ止めても、次に起きた時に続きから取る。
+
+- **一覧**: 前に聞き始めた時より 10 分前まで、ページをたどる。止まっていた間の run も、これで拾う。前と同じかは ETag で聞く。
+- **流し直した run**: 一覧では、初めに作られた所に並ぶ。起きた時と 1 時間に 1 度は、1 日前まで遡って見る。間の試みも 1 つずつ聞いて残す。**作られて 1 日を過ぎた run の流し直しは、見る範囲に載っていなければ拾えない。**
+- **走っている run**: 一覧に載らなくなったら、番号で聞く。
+- **取り消された job**: 付いている注記を読み、時間の上限（`timeout-minutes`）で切れた物を分ける。一覧と job の応答では、人が止めた物と見分けられない。判じる文は `crates/core/src/cancel.rs` の 1 か所に置く。見分けられない物と、注記を読む権限が無い物は、ただの取り消しとして扱い、記録に残す。
+- **取れない物**: 1 件だけのせいなら、それを後に回し、ほかを先に聞く。GitHub が 1 日断り続けたら（無い・読めない形など）やめる。一覧の中に読めない形の物が混ざっていたら、それだけを飛ばし、記録に残す。届かない・認証が通らない時は、全体を 1 分から 10 分まで、続くほど長く待たせる。収集は終わらない。
+- **承認を待つ run**: `action_required` で終わったことになる。承認されると同じ番号の試みのまま動き出すので、終わった試みのうち、これだけは書き替える。
+- **名の変わった repo**: 応答の名に合わせて、記録を新しい名に移す。
 
 ## GitHub に聞く間
 

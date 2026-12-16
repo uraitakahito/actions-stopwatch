@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+rust-fsm = "0.8"
 time = "0.3"
 
 [dev-dependencies]
