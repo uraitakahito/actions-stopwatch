@@ -13,33 +13,42 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 /// 測った試み 1 つと、その job。
 pub type Measured = (Attempt, Vec<Job>);
 
-/// 直近の run を `limit` 本。流し直した run は、前の試みもみな聞く。
-pub async fn fetch(client: &Client, repo: &RepoName, limit: u8) -> Result<Vec<Measured>, Error> {
-    let mut attempts = Vec::new();
-    for latest in client.recent_runs(repo, limit).await? {
-        let id = latest.id;
-        let mut earlier = Vec::new();
-        for n in 1..latest.run_attempt {
-            earlier.push(client.run_attempt(repo, id, n).await?);
-        }
-        for run in std::iter::once(latest).chain(earlier.into_iter().rev()) {
-            let jobs = client.jobs(repo, id, run.run_attempt).await?;
-            attempts.push((run.into(), jobs.into_iter().map(Into::into).collect()));
-        }
-    }
-    Ok(attempts)
+/// 途中で止まった訳。
+pub enum Stopped {
+    GitHub(Error),
+    Db(store::Error),
 }
 
-/// 測った試みを DB に残し、DB を閉じる。
-pub async fn save(
-    store: Store,
+/// 直近の run を `limit` 本。流し直した run は、前の試みもみな聞く。
+///
+/// 試みを 1 つ聞くたびに `measured` に足し、`store` があればそこにも残す。途中で止まっても、聞けた分は残る。
+pub async fn measure(
+    client: &mut Client,
     repo: &RepoName,
-    attempts: &[Measured],
-) -> Result<(), store::Error> {
-    for (attempt, jobs) in attempts {
-        store.save(repo, attempt, jobs).await?;
+    limit: u8,
+    store: Option<&Store>,
+    measured: &mut Vec<Measured>,
+) -> Result<(), Stopped> {
+    let latest = client.recent_runs(repo, limit).await;
+    for mut run in latest.map_err(Stopped::GitHub)? {
+        loop {
+            let (id, number) = (run.id, run.run_attempt);
+            let jobs = client.jobs(repo, id, number).await;
+            let jobs = jobs.map_err(Stopped::GitHub)?.into_iter().map(Into::into);
+            let (attempt, jobs): Measured = (run.into(), jobs.collect());
+            let saved = match store {
+                Some(store) => store.save(repo, &attempt, &jobs).await,
+                None => Ok(()),
+            };
+            measured.push((attempt, jobs));
+            saved.map_err(Stopped::Db)?;
+            if number <= 1 {
+                break;
+            }
+            let earlier = client.run_attempt(repo, id, number - 1).await;
+            run = earlier.map_err(Stopped::GitHub)?;
+        }
     }
-    store.close().await;
     Ok(())
 }
 

@@ -218,3 +218,19 @@ async fn two_processes_share_a_new_file() {
         .collect();
     assert_eq!(numbers, (1..=2 * ROUNDS).collect::<Vec<_>>());
 }
+
+#[tokio::test]
+async fn calls_asked_at_once_do_not_pass_the_window_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db");
+    let (a, b) = (
+        Store::open(&db).await.unwrap(),
+        Store::open(&db).await.unwrap(),
+    );
+    let mut admitted = 0;
+    for _ in 0..4 {
+        let (x, y) = tokio::join!(a.admit_call(START), b.admit_call(START));
+        admitted += usize::from(x.unwrap().is_ok()) + usize::from(y.unwrap().is_ok());
+    }
+    assert_eq!(admitted, 5);
+}

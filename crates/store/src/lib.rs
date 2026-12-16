@@ -3,6 +3,8 @@
 //! server と収集の 2 つの process が同じ file を開く。書く時は、初めから書く鍵を取る（`begin immediate`）。
 //! 読んでから書く鍵に上げると、その間にほかの process が書いていれば、待たずに断られるため。
 
+mod calls;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
@@ -26,6 +28,7 @@ const CONNECTIONS: u32 = 4;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
+#[derive(Clone)]
 pub struct Store {
     pool: SqlitePool,
 }

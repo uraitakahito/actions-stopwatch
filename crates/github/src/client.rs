@@ -1,17 +1,22 @@
 //! GitHub の API に HTTPS で聞く。今は認証無しで、公開の repo だけを読める。
 
+use std::collections::HashSet;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
+use actions_stopwatch_core::pace::{Reply, Wait};
 use actions_stopwatch_core::repo::RepoName;
+use actions_stopwatch_store::{self as store, Store};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Bytes;
-use hyper::{Request, StatusCode, header};
+use hyper::{HeaderMap, Request, StatusCode, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client as HyperClient;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
+use time::OffsetDateTime;
 
 use crate::api::{Job, JobPage, Run, RunPage};
 
@@ -20,13 +25,21 @@ const BASE: &str = "https://api.github.com";
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// 応答の本文の大きさの上限。job 100 個の応答でも 1 MB ほど。
 const MAX_BODY: usize = 16 * 1024 * 1024;
-const JOBS_PER_PAGE: usize = 100;
+const PER_PAGE: usize = 100;
+/// Retry-After の秒を信じる上限（1 日）。GitHub の残りの回数は 1 時間で戻る。
+const MAX_RETRY_AFTER: i64 = 24 * 60 * 60;
+/// 名の変わった repo は、GitHub が新しい path を教える。1 度だけたどる。
+const MAX_MOVES: usize = 1;
 
 #[derive(Debug)]
 pub enum Error {
     /// 届かなかった・途中で切れた。
     Transport(String),
     TimedOut,
+    /// 今は送れない。送っていないか、聞きすぎだと断られた。
+    Waiting(Wait),
+    /// 送った記録を読み書きできない。記録なしには送らない。
+    Store(store::Error),
     /// GitHub が 200 でない答えを返した。
     Rejected {
         status: StatusCode,
@@ -46,6 +59,8 @@ impl fmt::Display for Error {
         match self {
             Self::Transport(e) => write!(f, "GitHub に届かない: {e}"),
             Self::TimedOut => write!(f, "GitHub が {} 秒の内に答えない", TIMEOUT.as_secs()),
+            Self::Waiting(wait) => write!(f, "GitHub に聞くのを {} まで待っている", wait.until),
+            Self::Store(e) => write!(f, "GitHub に送った数を残せない: {e}"),
             Self::Rejected {
                 rate_limited_until: Some(_),
                 ..
@@ -78,8 +93,25 @@ impl Error {
     }
 }
 
+/// 前に聞いた時からの違い。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer<T> {
+    Unchanged,
+    New {
+        value: T,
+        /// 次に聞く時に渡すと、変わっていなければ [`Answer::Unchanged`] が返る。
+        etag: Option<String>,
+    },
+}
+
+/// 今の時刻。試験では、進められる時計を渡す。
+pub type Clock = Arc<dyn Fn() -> OffsetDateTime + Send + Sync>;
+
+/// 要求は 1 つずつ送る（聞く関数がみな `&mut self` なので、並べて送れない）。
 pub struct Client {
     http: HyperClient<HttpsConnector<HttpConnector>, Empty<Bytes>>,
+    base: String,
+    pace: Option<(Store, Clock)>,
 }
 
 impl Default for Client {
@@ -90,26 +122,68 @@ impl Default for Client {
 
 impl Client {
     pub fn new() -> Self {
-        let connector = HttpsConnectorBuilder::new()
-            .with_webpki_roots()
-            .https_only()
-            .enable_http1()
-            .build();
+        Self::at(BASE)
+    }
+
+    /// `base`（`https://…`、終わりに `/` を付けない）に聞く。暗号の無い `http://` は、試験の偽の GitHub のため。
+    pub fn at(base: &str) -> Self {
+        let connector = HttpsConnectorBuilder::new().with_webpki_roots();
+        let connector = if base.starts_with("http://") {
+            connector.https_or_http()
+        } else {
+            connector.https_only()
+        };
         Self {
-            http: HyperClient::builder(TokioExecutor::new()).build(connector),
+            http: HyperClient::builder(TokioExecutor::new())
+                .build(connector.enable_http1().build()),
+            base: base.to_owned(),
+            pace: None,
+        }
+    }
+
+    /// 送った数を `store` に残し、窓と GitHub の言う待ちを守る。待つ間は送らずに [`Error::Waiting`] を返す。
+    pub fn paced(self, store: Store, clock: Clock) -> Self {
+        Self {
+            pace: Some((store, clock)),
+            ..self
         }
     }
 
     /// 新しい順に、直近の run を `limit` 件まで（100 まで）。
-    pub async fn recent_runs(&self, repo: &RepoName, limit: u8) -> Result<Vec<Run>, Error> {
+    pub async fn recent_runs(&mut self, repo: &RepoName, limit: u8) -> Result<Vec<Run>, Error> {
         let page: RunPage = self
             .get(&format!("/repos/{repo}/actions/runs?per_page={limit}"))
             .await?;
         Ok(page.workflow_runs)
     }
 
+    /// run の一覧の 1 ページ（1 から）。新しい順に 100 件ずつ。
+    pub async fn runs(
+        &mut self,
+        repo: &RepoName,
+        page: u32,
+        etag: Option<&str>,
+    ) -> Result<Answer<Vec<Run>>, Error> {
+        let path = format!("/repos/{repo}/actions/runs?per_page={PER_PAGE}&page={page}");
+        Ok(match self.ask(&path, etag).await? {
+            Answer::Unchanged => Answer::Unchanged,
+            Answer::New { value, etag } => {
+                let RunPage { workflow_runs } = value;
+                Answer::New {
+                    value: workflow_runs,
+                    etag,
+                }
+            }
+        })
+    }
+
     /// run の試み 1 つ。一覧にはいちばん新しい試みしか出ないので、前の試みはこれで聞く。
-    pub async fn run_attempt(&self, repo: &RepoName, id: u64, attempt: u32) -> Result<Run, Error> {
+    pub async fn run_attempt(
+        &mut self,
+        repo: &RepoName,
+        id: u64,
+        attempt: u32,
+    ) -> Result<Run, Error> {
         self.get(&format!(
             "/repos/{repo}/actions/runs/{id}/attempts/{attempt}"
         ))
@@ -117,16 +191,23 @@ impl Client {
     }
 
     /// 試み 1 つの job をみな。100 個を越えたらページをめくる。
-    pub async fn jobs(&self, repo: &RepoName, id: u64, attempt: u32) -> Result<Vec<Job>, Error> {
+    pub async fn jobs(
+        &mut self,
+        repo: &RepoName,
+        id: u64,
+        attempt: u32,
+    ) -> Result<Vec<Job>, Error> {
         let mut jobs: Vec<Job> = Vec::new();
+        // 聞いている間に job が増えると、同じ job が次のページにも出る。
+        let mut seen = HashSet::new();
         for page in 1.. {
             let next: JobPage = self
                 .get(&format!(
-                    "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}&page={page}"
+                    "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
                 ))
                 .await?;
             let empty = next.jobs.is_empty();
-            jobs.extend(next.jobs);
+            jobs.extend(next.jobs.into_iter().filter(|job| seen.insert(job.id)));
             if empty || jobs.len() >= next.total_count {
                 break;
             }
@@ -134,13 +215,80 @@ impl Client {
         Ok(jobs)
     }
 
-    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
-        let request = Request::get(format!("{BASE}{path}"))
+    async fn get<T: DeserializeOwned>(&mut self, path: &str) -> Result<T, Error> {
+        match self.ask(path, None).await? {
+            Answer::New { value, .. } => Ok(value),
+            // etag を渡していないので、304 は来ないはず。
+            Answer::Unchanged => Err(rejected(StatusCode::NOT_MODIFIED, path, None)),
+        }
+    }
+
+    async fn ask<T: DeserializeOwned>(
+        &mut self,
+        path: &str,
+        etag: Option<&str>,
+    ) -> Result<Answer<T>, Error> {
+        let mut target = path.to_owned();
+        let mut moves = 0;
+        loop {
+            let (status, headers, body) = self.send(&target, etag).await?;
+            if status == StatusCode::OK {
+                let value = serde_json::from_slice(&body).map_err(|source| Error::Malformed {
+                    path: path.to_owned(),
+                    source,
+                })?;
+                let etag = text(&headers, header::ETAG.as_str()).map(str::to_owned);
+                return Ok(Answer::New { value, etag });
+            }
+            if status == StatusCode::NOT_MODIFIED {
+                return Ok(Answer::Unchanged);
+            }
+            match self.moved_to(status, &headers) {
+                Some(next) if moves < MAX_MOVES => {
+                    target = next;
+                    moves += 1;
+                }
+                _ => {
+                    let until = rate_limited_until(
+                        status,
+                        number(&headers, "x-ratelimit-remaining"),
+                        number(&headers, "x-ratelimit-reset"),
+                    );
+                    return Err(rejected(status, path, until));
+                }
+            }
+        }
+    }
+
+    /// 移った先の path。同じ所（`base`）の中だけをたどる。
+    fn moved_to(&self, status: StatusCode, headers: &HeaderMap) -> Option<String> {
+        if !status.is_redirection() {
+            return None;
+        }
+        let path = text(headers, header::LOCATION.as_str())?.strip_prefix(&self.base)?;
+        path.starts_with('/').then(|| path.to_owned())
+    }
+
+    /// 1 回だけ送る。窓が閉じていれば送らない。
+    async fn send(
+        &mut self,
+        path: &str,
+        etag: Option<&str>,
+    ) -> Result<(StatusCode, HeaderMap, Bytes), Error> {
+        let mut request = Request::get(format!("{}{path}", self.base))
             .header(header::ACCEPT, "application/vnd.github+json")
             .header(header::USER_AGENT, "actions-stopwatch")
-            .header("x-github-api-version", "2022-11-28")
+            .header("x-github-api-version", "2022-11-28");
+        if let Some(etag) = etag {
+            request = request.header(header::IF_NONE_MATCH, etag);
+        }
+        let request = request
             .body(Empty::new())
             .map_err(|e| Error::Transport(e.to_string()))?;
+        if let Some((store, clock)) = &self.pace {
+            let admitted = store.admit_call(clock()).await.map_err(Error::Store)?;
+            admitted.map_err(Error::Waiting)?;
+        }
         let (parts, body) = tokio::time::timeout(TIMEOUT, async {
             let response = self
                 .http
@@ -157,22 +305,53 @@ impl Client {
         })
         .await
         .map_err(|_| Error::TimedOut)??;
-        if parts.status != StatusCode::OK {
-            let header = |name: &str| parts.headers.get(name)?.to_str().ok()?.parse::<i64>().ok();
-            return Err(Error::Rejected {
-                status: parts.status,
-                path: path.to_owned(),
-                rate_limited_until: rate_limited_until(
-                    parts.status,
-                    header("x-ratelimit-remaining"),
-                    header("x-ratelimit-reset"),
-                ),
-            });
+        if let Some((store, clock)) = &self.pace {
+            let reply = reply(parts.status, &parts.headers, &body);
+            let hold = store.settle_call(&reply, clock()).await;
+            // 断られていなければ答えは貰えているので、待つのは次に送る時から。
+            if let Some(hold) = hold.map_err(Error::Store)?
+                && reply.over_limit
+            {
+                return Err(Error::Waiting(hold.into()));
+            }
         }
-        serde_json::from_slice(&body).map_err(|source| Error::Malformed {
-            path: path.to_owned(),
-            source,
-        })
+        Ok((parts.status, parts.headers, body))
+    }
+}
+
+fn rejected(status: StatusCode, path: &str, rate_limited_until: Option<i64>) -> Error {
+    Error::Rejected {
+        status,
+        path: path.to_owned(),
+        rate_limited_until,
+    }
+}
+
+fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name)?.to_str().ok()
+}
+
+fn number(headers: &HeaderMap, name: &str) -> Option<i64> {
+    text(headers, name)?.parse().ok()
+}
+
+fn reply(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Reply {
+    let retry_after = number(headers, header::RETRY_AFTER.as_str());
+    let remaining = number(headers, "x-ratelimit-remaining");
+    // 403 は、権限が無い時にも返る。聞きすぎの断りかは、待つ長さ・残りの回数・訳の文で見分ける。
+    let over_limit = status == StatusCode::TOO_MANY_REQUESTS
+        || status == StatusCode::FORBIDDEN
+            && (retry_after.is_some()
+                || remaining == Some(0)
+                || String::from_utf8_lossy(body)
+                    .to_lowercase()
+                    .contains("rate limit"));
+    Reply {
+        over_limit,
+        retry_after: retry_after.map(|s| time::Duration::seconds(s.clamp(0, MAX_RETRY_AFTER))),
+        remaining,
+        reset: number(headers, "x-ratelimit-reset")
+            .and_then(|at| OffsetDateTime::from_unix_timestamp(at).ok()),
     }
 }
 

@@ -3,7 +3,9 @@
 //! - [`timing`] — job の時刻を、runner を待った時間と動いていた時間に分ける
 //! - [`run`] — run の試みと、その終わりの時刻
 //! - [`repo`] — 測る repo の名の読み
+//! - [`pace`] — GitHub に聞く間の置き方
 
+pub mod pace;
 pub mod repo;
 pub mod run;
 pub mod timing;

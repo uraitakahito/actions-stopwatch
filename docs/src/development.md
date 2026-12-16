@@ -24,11 +24,27 @@ main には、CI の `test`・`advisories`・`docs` がみな通らないと mer
 
 | crate | 中身 |
 |---|---|
-| `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み） |
+| `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
-| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行 |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ちも残す |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
 
 計算の試験は、GitHub が実際に返した応答（`crates/github/tests/fixtures/`）でも確かめる。
+
+## GitHub に聞く間
+
+要求は 1 つずつ送り、送る前に 4 つの窓をみな見る: 10 秒に 5 回・1 分に 20 回・10 分に 120 回・1 時間に 500 回。変わっていなかった答え（304）も 1 回と数える。`probe` は認証も DB も無しで動くので、窓を通さない。
+
+GitHub の答えでも待つ。
+
+| 答え | 待つ長さ |
+|---|---|
+| `Retry-After` を付けて断られた | 言われた秒数 |
+| 残りの回数が 100 を切った | 回数が戻る時刻まで |
+| 待つ長さを言わずに、聞きすぎだと断られた | 1 分から、続くたびに倍（1 時間まで） |
+
+送った時刻と待ちは DB に残すので、起こし直しても続く。
+
+## TLS
 
 TLS は rustls で、暗号の部品に ring、根の証明書に webpki-roots を使う。C の道具（cmake）と、動かす所の証明書の file が要らないため。
