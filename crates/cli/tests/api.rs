@@ -70,10 +70,16 @@ async fn a_repo_is_added_listed_and_removed_with_its_runs() {
     assert!(added.shown.ends_with(" から測っている\n"), "{added:?}");
     assert_eq!(server.run(&["repo", "list"]).await, added);
 
-    let removed = server.run(&["repo", "remove", "octo/hello"]).await;
+    let unsure = server.run(&["repo", "remove", "octo/hello"]).await;
+    let error = unsure.error.unwrap();
+    assert!(error.contains("octo/hello") && error.contains("--yes"));
+    assert_eq!(server.run(&["repo", "list"]).await, added);
+
+    let remove = ["repo", "remove", "octo/hello", "--yes"];
+    let removed = server.run(&remove).await;
     assert_eq!(removed.shown, "octo/hello を外し、記録も消した\n");
     assert_eq!(server.run(&["repo", "list"]).await, none);
-    let again = server.run(&["repo", "remove", "octo/hello"]).await;
+    let again = server.run(&remove).await;
     assert_eq!(again.error.unwrap(), "記録の無い repo: octo/hello");
 }
 
@@ -109,6 +115,24 @@ async fn an_unreachable_server_is_named() {
         error.contains(&url) && error.contains("届かない"),
         "{error}"
     );
+    assert!(
+        error.contains("refused") && !error.contains("DispatchFailure"),
+        "{error}"
+    );
     let error = ask("https://example.test", &["runs"]).await.error.unwrap();
     assert_eq!(error, "API の URL は http:// で始める");
+}
+
+// 時計を止めてあるので、待つ長さは実際には過ぎない。
+#[tokio::test(start_paused = true)]
+async fn a_server_that_does_not_answer_may_have_done_it() {
+    // つながるが、誰も読まない。
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let remove = ["repo", "remove", "octo/hello", "--yes"];
+    let error = ask(&url, &remove).await.error.unwrap();
+    assert!(
+        error.contains("答えない") && error.contains("repo list"),
+        "{error}"
+    );
 }

@@ -6,7 +6,7 @@ use std::time::Duration;
 use actions_stopwatch_client::config::retry::RetryConfig;
 use actions_stopwatch_client::config::timeout::TimeoutConfig;
 use actions_stopwatch_client::config::{BehaviorVersion, Config};
-use actions_stopwatch_client::error::{DisplayErrorContext, ProvideErrorMetadata, SdkError};
+use actions_stopwatch_client::error::{ProvideErrorMetadata, SdkError};
 use actions_stopwatch_client::types::{Repo, RunAttempt};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::timing::{Conclusion, Span, Status};
@@ -94,6 +94,13 @@ impl Api {
             .collect())
     }
 
+    fn no_answer(&self) -> String {
+        format!(
+            "API の server（{}）が答えない。足す・外す頼みなら、済んだかを repo list で見る",
+            self.url
+        )
+    }
+
     fn describe<E, R>(&self, error: &SdkError<E, R>) -> String
     where
         E: ProvideErrorMetadata + std::error::Error + 'static,
@@ -104,14 +111,26 @@ impl Api {
                 Some(message) => printable(message),
                 None => format!("{} の答えが読めない", self.url),
             },
-            SdkError::DispatchFailure(_) | SdkError::TimeoutError(_) => format!(
+            // 頼みは届いていて、後で済むこともある。
+            SdkError::TimeoutError(_) => self.no_answer(),
+            SdkError::DispatchFailure(e) if e.is_timeout() => self.no_answer(),
+            SdkError::DispatchFailure(_) => format!(
                 "API の server（{}）に届かない: {}",
                 self.url,
-                DisplayErrorContext(error)
+                root_cause(error)
             ),
             _ => format!("{} の答えが読めない", self.url),
         }
     }
+}
+
+/// 誤りのいちばん奥の訳（「Connection refused」など）。外側は、部品の中の形しか言わない。
+fn root_cause(error: &dyn std::error::Error) -> String {
+    let mut cause = error;
+    while let Some(deeper) = cause.source() {
+        cause = deeper;
+    }
+    cause.to_string()
 }
 
 fn repo_line(repo: &Repo, offset: UtcOffset) -> String {

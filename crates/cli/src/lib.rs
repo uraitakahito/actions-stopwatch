@@ -84,6 +84,9 @@ enum RepoCommand {
         api: ApiArgs,
         /// 外す repo（owner/name）
         repo: RepoName,
+        /// 記録もみな消してよい（付けなければ、何もせずに終わる）
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -203,7 +206,16 @@ async fn repo(command: RepoCommand, offset: UtcOffset) -> Result<String, String>
     match command {
         RepoCommand::Add { api, repo } => Api::new(&api.url)?.add_repo(&repo, offset).await,
         RepoCommand::List { api } => Api::new(&api.url)?.list_repos(offset).await,
-        RepoCommand::Remove { api, repo } => Api::new(&api.url)?.remove_repo(&repo).await,
+        RepoCommand::Remove {
+            repo, yes: false, ..
+        } => Err(format!(
+            "何も消していない。{repo} を外すと、残した run の記録もみな消え、戻せない。よければ --yes を付けて打ち直す"
+        )),
+        RepoCommand::Remove {
+            api,
+            repo,
+            yes: true,
+        } => Api::new(&api.url)?.remove_repo(&repo).await,
     }
 }
 
