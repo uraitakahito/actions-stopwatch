@@ -19,12 +19,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run(cli, OffsetDateTime::now_utc(), offset)) {
-        Ok(out) => {
-            print!("{out}");
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
+    let outcome = runtime.block_on(run(cli, OffsetDateTime::now_utc(), offset));
+    print!("{}", outcome.shown);
+    match outcome.error {
+        None => ExitCode::SUCCESS,
+        Some(e) => {
             eprintln!("actions-stopwatch: {e}");
             ExitCode::FAILURE
         }

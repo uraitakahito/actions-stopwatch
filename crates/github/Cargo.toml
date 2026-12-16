@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 actions_stopwatch_core = { path = "../core" }
+actions_stopwatch_store = { path = "../store" }
 http-body-util = "0.1.5"
 hyper = { version = "1.13", features = ["client", "http1"] }
 # 暗号の部品は ring、根の証明書は webpki-roots（image に証明書の file を置かなくてよい）。
@@ -20,7 +21,9 @@ time = { version = "0.3", features = ["parsing", "serde"] }
 tokio = { version = "1.54", features = ["time"] }
 
 [dev-dependencies]
+tempfile = "3"
 time = { version = "0.3", features = ["macros"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

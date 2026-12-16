@@ -12,6 +12,7 @@ dependencies = [
  "clap",
  "serde",
  "serde_json",
+ "tempfile",
  "time",
  "tokio",
 ]
@@ -28,12 +29,14 @@ name = "actions_stopwatch_github"
 version = "0.0.0"
 dependencies = [
  "actions_stopwatch_core",
+ "actions_stopwatch_store",
  "http-body-util",
  "hyper",
  "hyper-rustls",
  "hyper-util",
  "serde",
  "serde_json",
+ "tempfile",
  "time",
  "tokio",
 ]
