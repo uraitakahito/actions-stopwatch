@@ -13,3 +13,5 @@
 - 収集（`actions-stopwatch-collector`）を足した。測る repo の run・試み・job を定期的に GitHub に聞いて残す。DB の表と列が増えた（移行 `0003_fetch`）。API は変わらない。
 - `actions-stopwatch repo add`・`repo list`・`repo remove`・`runs` を足した。API の server に頼む。
 - 収集の状態（動いている・待っている・止まっている）と訳を残し、API（`GetCollectorState`・`ListCollectorEvents`）と `actions-stopwatch status` で読めるようにした。API の試みに `hitTimeLimit`・`jobsKnown`・`seenAt` を足した。動いている試みの長さは、今までではなく `seenAt` までになった。DB の表と列が増えた（移行 `0004_collector`）。
+- container の image（`Containerfile`）と、release の workflow を足した。中で server と収集を起こし、片方だけが落ちたら起こし直す起動役（`actions-stopwatch-launcher`）も足した。
+- server は、止める合図から 3 秒たっても終わらない要求を、待たずに切る。

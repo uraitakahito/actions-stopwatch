@@ -1,0 +1,22 @@
+# container の起動役。API の server と収集を 1 つの container で起こし、落ちたら起こし直し、止める合図を渡す。
+[package]
+name = "actions-stopwatch-launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+tokio = { version = "1.54", features = ["rt", "macros", "process", "signal", "sync", "time"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.54", features = ["fs"] }
+
+[lints.clippy]
+await_holding_lock = "deny"
+disallowed_methods = "deny"

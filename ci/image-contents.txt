@@ -1,0 +1,12 @@
+f ./actions-stopwatch-collector
+f ./actions-stopwatch-launcher
+f ./actions-stopwatch-server
+d ./data
+d ./licenses
+f ./licenses/actions-stopwatch-LICENSE
+f ./licenses/actions-stopwatch-collector.third-party.txt
+f ./licenses/actions-stopwatch-launcher.third-party.txt
+f ./licenses/actions-stopwatch-server.third-party.txt
+f ./licenses/musl-COPYRIGHT
+f ./licenses/rust-std-COPYRIGHT.html
+f ./licenses/third-party-holders.txt

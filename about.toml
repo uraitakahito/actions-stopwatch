@@ -1,0 +1,31 @@
+# cargo-about（第三者の許しの文の一覧を作る道具）の設定。image の build の段（Containerfile）が、
+# about.hbs の形で /licenses/<binary>.third-party.txt を作る。
+# accepted は deny.toml の allow と exceptions の許しを、同じ並びで書く。片方を変えたら、もう片方も変える
+# （deny.toml に足して、ここに足し忘れると、image の build が --fail で落ちる）。
+# どの crate に許すかを絞るのは deny.toml（exceptions）。
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "Unicode-3.0",
+  "Zlib",
+  "ISC",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "BlueOak-1.0.0",
+]
+targets = ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"]
+# build・dev の依存は binary に入らない。publish = false の crate（自分の物）も載せない。
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }
+
+# LICENSE の file を持つが、cargo-about が読み当てられない crate。file と checksum を名指す
+# （file が変われば --fail で落ちる。版上げで落ちたら、新しい file を見て checksum を替える）。
+# file も authors も無い crate は licenses/third-party-holders.txt に書く（ci/check-licenses.sh が見る）。
+# libm は aws-smithy-cbor → bigdecimal から入る。
+[libm.clarify]
+license = "MIT"
+[[libm.clarify.files]]
+path = "LICENSE.txt"
+license = "MIT"
+checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"

@@ -19,6 +19,10 @@
 | 生成した物が定義と同じか | `ci/gen.sh --check` | CI（job は `model`） |
 | 定義が最新の release から壊れていないか | `ci/gen.sh --diff`（その確かめの試験は `ci/test-gen-diff.sh`） | CI（job は `model`） |
 | 本 | `mdbook build docs` | push の前と CI |
+| 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
+| tag と版・CHANGELOG が合うか | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
+| 元の image の取り直し | `ci/pull-image.sh <file>`（試験は `ci/test-pull-image.sh`） | CI と release |
+| image の中身と、動くか | `ci/check-image.sh <image>`・`ci/smoke-image.sh <image>`（docker の要る Linux だけ。中身は[release を出す](release.md#image-に入る物)） | CI（job は `image`）と release |
 | 弱点と license | `cargo deny --workspace check advisories licenses` | CI（PR ごとと週に 1 度） |
 
 push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書く。CI の job には、どれも `timeout-minutes` を付ける。
@@ -36,6 +40,7 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 | `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
 | `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
+| `crates/launcher`（`actions-stopwatch-launcher`） | container の中で server と収集を起こし、落ちたら起こし直し、止める合図を渡す process |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
 | `crates/actions-stopwatch-sdk`・`crates/actions-stopwatch-client` | 定義から作った server の骨と、呼ぶ側。手で直さない |
 

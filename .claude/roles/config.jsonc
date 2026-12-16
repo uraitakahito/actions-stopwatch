@@ -9,6 +9,38 @@
       { "name": "doc", "run": ["cargo", "doc", "--locked", "--workspace", "--no-deps"], "env": { "RUSTDOCFLAGS": "-D warnings" } },
       { "name": "test", "run": ["cargo", "test", "--locked"] },
       { "name": "docs-build", "run": ["mdbook", "build", "docs"] },
+      { "name": "check-migrations", "run": ["ci/check-migrations.sh"] },
+      { "name": "test-check-migrations", "run": ["ci/test-check-migrations.sh"] },
+      { "name": "test-check-release-version", "run": ["ci/test-check-release-version.sh"] },
+      { "name": "test-pull-image", "run": ["ci/test-pull-image.sh"] },
     ],
+  },
+  // 共有の環境。止めると run の収集が止まり、API を読む側の画面にも CI が出なくなる。volume を消すと、測った run が消える。
+  // だから、起こす・止める・版を上げる・volume に触る命令は、決まった担当だけが打つ。手順は docs/src/run.md。
+  "infra": {
+    "actions-stopwatch": {
+      "guard": "tpm",
+      "match": [
+        "--name actions-stopwatch.box",
+        "container start actions-stopwatch.box",
+        "container stop actions-stopwatch.box",
+        "container kill actions-stopwatch.box",
+        "container delete actions-stopwatch.box",
+        "container rm actions-stopwatch.box",
+        "container volume delete actions-stopwatch-data*",
+        "container volume rm actions-stopwatch-data*",
+        "container v delete actions-stopwatch-data*",
+        "container v rm actions-stopwatch-data*",
+        "-v actions-stopwatch-data*",
+        // その repo の記録をみな消す（戻せない）。CLI の送り先の既定が、この環境。
+        "actions-stopwatch repo remove",
+      ],
+      "start": ["actions-stopwatch.box"],
+      "healthz": "http://127.0.0.1:8809/healthz",
+      "version": {
+        "container": "actions-stopwatch.box",
+        "docs": "https://uraitakahito.github.io/actions-stopwatch/run.html#バージョンを上げる",
+      },
+    },
   },
 }
