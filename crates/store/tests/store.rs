@@ -1,0 +1,169 @@
+//! 残した物が、そのまま読めるか。2 つの process が同じ file を使えるか。
+use std::path::Path;
+use std::process::{Child, Command};
+
+use actions_stopwatch_core::repo::RepoName;
+use actions_stopwatch_core::run::Attempt;
+use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
+use actions_stopwatch_store::Store;
+use time::macros::datetime;
+use time::{Duration, OffsetDateTime};
+
+const START: OffsetDateTime = datetime!(2026-12-01 00:00 UTC);
+
+fn repo() -> RepoName {
+    "octo/hello".parse().unwrap()
+}
+
+fn attempt(number: u32) -> Attempt {
+    Attempt {
+        run_id: 49_000_000_000,
+        number,
+        run_number: 7,
+        workflow: ".github/workflows/ci.yml".into(),
+        event: "push".into(),
+        branch: Some("main".into()),
+        commit_title: Some("字を直す".into()),
+        status: Status::Completed,
+        conclusion: Some(Conclusion::Success),
+        url: "https://github.com/octo/hello/actions/runs/49000000000".into(),
+        started_at: START,
+        updated_at: START + Duration::minutes(5),
+    }
+}
+
+fn job(id: u64, attempt: u32) -> Job {
+    Job {
+        id,
+        name: format!("test {id}"),
+        attempt,
+        status: Status::Completed,
+        conclusion: Some(Conclusion::Success),
+        created_at: START,
+        started_at: Some(START + Duration::seconds(4)),
+        completed_at: Some(START + Duration::minutes(4)),
+        steps: (1..=2)
+            .map(|number| Step {
+                number,
+                name: format!("step {number}"),
+                status: Status::Completed,
+                conclusion: Some(Conclusion::Skipped),
+                started_at: None,
+                completed_at: Some(START + Duration::minutes(4)),
+            })
+            .collect(),
+    }
+}
+
+/// 終わる前の姿。
+fn running(number: u32) -> (Attempt, Vec<Job>) {
+    let attempt = Attempt {
+        status: Status::InProgress,
+        conclusion: None,
+        ..attempt(number)
+    };
+    let job = Job {
+        status: Status::InProgress,
+        conclusion: None,
+        completed_at: None,
+        steps: Vec::new(),
+        ..job(1, number)
+    };
+    (attempt, vec![job])
+}
+
+#[tokio::test]
+async fn saving_twice_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("a.db")).await.unwrap();
+    let (first, jobs) = (attempt(1), vec![job(1, 1), job(2, 1)]);
+    for _ in 0..2 {
+        store.save(&repo(), &first, &jobs).await.unwrap();
+        assert_eq!(
+            store.attempts(first.run_id).await.unwrap(),
+            [(first.clone(), jobs.clone())]
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_attempt_of_a_rerun_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("a.db")).await.unwrap();
+    // 新しい試みから届く（一覧に並ぶのは、いちばん新しい試みだけ）。
+    let expected = [
+        (attempt(1), vec![job(1, 1)]),
+        (attempt(2), vec![job(1, 2), job(3, 2)]),
+    ];
+    for (attempt, jobs) in expected.iter().rev() {
+        store.save(&repo(), attempt, jobs).await.unwrap();
+    }
+    assert_eq!(
+        store.attempts(expected[0].0.run_id).await.unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn running_attempt_is_replaced_when_it_ends_but_not_the_other_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("a.db")).await.unwrap();
+    let before = running(1);
+    let after = (attempt(1), vec![job(1, 1), job(2, 1)]);
+    for (next, kept) in [(&before, &before), (&after, &after), (&before, &after)] {
+        store.save(&repo(), &next.0, &next.1).await.unwrap();
+        let read = store.attempts(before.0.run_id).await.unwrap();
+        assert_eq!(read, std::slice::from_ref(kept));
+    }
+}
+
+const DB: &str = "STORE_TEST_DB";
+const FIRST: &str = "STORE_TEST_FIRST";
+const ROUNDS: u32 = 100;
+
+/// この試験の binary をもう 1 つ起こし、`writes_as_another_process` だけを流す。
+fn another_process(db: &Path, first: u32) -> Child {
+    Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "writes_as_another_process", "--ignored"])
+        .env(DB, db)
+        .env(FIRST, first.to_string())
+        .spawn()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "two_processes_share_a_new_file が別の process として起こす"]
+async fn writes_as_another_process() {
+    let db = std::env::var_os(DB).unwrap();
+    let first: u32 = std::env::var(FIRST).unwrap().parse().unwrap();
+    let store = Store::open(Path::new(&db)).await.unwrap();
+    for n in 0..ROUNDS {
+        let number = first + 2 * n;
+        store
+            .save(&repo(), &attempt(number), &[job(1, number), job(2, number)])
+            .await
+            .unwrap();
+        let read = store.attempts(attempt(1).run_id).await.unwrap();
+        assert!(read.iter().all(|(_, jobs)| jobs.len() == 2));
+    }
+}
+
+/// 表を作る所から、書きと読みが重なっても、断られず、どちらの行も残る。
+#[tokio::test]
+async fn two_processes_share_a_new_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("a.db");
+    let children = [another_process(&db, 1), another_process(&db, 2)];
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    let store = Store::open(&db).await.unwrap();
+    let numbers: Vec<u32> = store
+        .attempts(attempt(1).run_id)
+        .await
+        .unwrap()
+        .iter()
+        .map(|(a, _)| a.number)
+        .collect();
+    assert_eq!(numbers, (1..=2 * ROUNDS).collect::<Vec<_>>());
+}

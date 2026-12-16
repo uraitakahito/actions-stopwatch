@@ -1,0 +1,23 @@
+# 測った run を残す SQLite の DB。server と収集の 2 つの process が、同じ file を開く。
+[package]
+name = "actions_stopwatch_store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+actions_stopwatch_core = { path = "../core" }
+# SQL は動く時に組む形（query・query_as）だけを使う。macros は、移行の SQL を埋め込む migrate!() のため。
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
+time = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+time = { version = "0.3", features = ["macros"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread"] }
+
+[lints.clippy]
+await_holding_lock = "deny"
+disallowed_methods = "deny"

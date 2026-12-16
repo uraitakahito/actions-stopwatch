@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 actions_stopwatch_core = { path = "../core" }
 actions_stopwatch_github = { path = "../github" }
+actions_stopwatch_store = { path = "../store" }
 clap = { version = "4.6", features = ["derive"] }
 # local-offset: 時刻を、読む人の手元の時差で出す。
 time = { version = "0.3", features = ["formatting", "local-offset", "macros"] }

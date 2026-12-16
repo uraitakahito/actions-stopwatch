@@ -1,7 +1,8 @@
 //! GitHub の Actions の API が返す JSON のうち、使う欄だけ。
 
-use actions_stopwatch_core::timing;
-use serde::Deserialize;
+use actions_stopwatch_core::run::Attempt;
+use actions_stopwatch_core::timing::{self, Conclusion, Status};
+use serde::{Deserialize, Deserializer};
 use time::OffsetDateTime;
 
 /// run の一覧（`GET /repos/{repo}/actions/runs`）。
@@ -21,7 +22,10 @@ pub struct Run {
     pub run_attempt: u32,
     pub event: String,
     pub head_branch: Option<String>,
+    pub head_commit: Option<Commit>,
+    #[serde(deserialize_with = "status")]
     pub status: Status,
+    #[serde(default, deserialize_with = "conclusion")]
     pub conclusion: Option<Conclusion>,
     pub html_url: String,
     /// 一覧では run が作られた時刻、`/attempts/{n}` ではその試みが作られた時刻。聞く口で意味が変わる。
@@ -32,6 +36,11 @@ pub struct Run {
     pub run_started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Commit {
+    pub message: String,
 }
 
 /// 試み 1 つの job の一覧（`GET /repos/{repo}/actions/runs/{id}/attempts/{n}/jobs`）。
@@ -47,7 +56,9 @@ pub struct Job {
     pub id: u64,
     pub run_attempt: u32,
     pub name: String,
+    #[serde(deserialize_with = "status")]
     pub status: Status,
+    #[serde(default, deserialize_with = "conclusion")]
     pub conclusion: Option<Conclusion>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -65,7 +76,9 @@ pub struct Job {
 pub struct Step {
     pub number: u32,
     pub name: String,
+    #[serde(deserialize_with = "status")]
     pub status: Status,
+    #[serde(default, deserialize_with = "conclusion")]
     pub conclusion: Option<Conclusion>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub started_at: Option<OffsetDateTime>,
@@ -73,57 +86,31 @@ pub struct Step {
     pub completed_at: Option<OffsetDateTime>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    Queued,
-    InProgress,
-    Completed,
-    /// 承認待ち（環境の保護）。
-    Waiting,
-    /// `concurrency` の順番待ち。
-    Pending,
-    Requested,
-    /// GitHub が後から足した状態。読めないことで収集を止めない。
-    #[serde(other)]
-    Unknown,
+fn status<'de, D: Deserializer<'de>>(d: D) -> Result<Status, D::Error> {
+    Ok(Status::from_word(&String::deserialize(d)?))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Conclusion {
-    Success,
-    Failure,
-    Cancelled,
-    Skipped,
-    TimedOut,
-    ActionRequired,
-    Neutral,
-    Stale,
-    StartupFailure,
-    #[serde(other)]
-    Unknown,
+fn conclusion<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Conclusion>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.map(|word| Conclusion::from_word(&word)))
 }
 
-impl From<Status> for timing::Status {
-    fn from(status: Status) -> Self {
-        match status {
-            Status::Queued => Self::Queued,
-            Status::InProgress => Self::InProgress,
-            Status::Completed => Self::Completed,
-            Status::Waiting | Status::Pending | Status::Requested | Status::Unknown => Self::Held,
-        }
-    }
-}
-
-impl From<Conclusion> for timing::Conclusion {
-    fn from(conclusion: Conclusion) -> Self {
-        match conclusion {
-            Conclusion::Success => Self::Success,
-            Conclusion::Failure => Self::Failure,
-            Conclusion::Cancelled => Self::Cancelled,
-            Conclusion::Skipped => Self::Skipped,
-            _ => Self::Other,
+impl From<Run> for Attempt {
+    fn from(run: Run) -> Self {
+        Self {
+            run_id: run.id,
+            number: run.run_attempt,
+            run_number: run.run_number,
+            workflow: run.path,
+            event: run.event,
+            branch: run.head_branch,
+            commit_title: run
+                .head_commit
+                .and_then(|c| c.message.lines().next().map(str::to_owned)),
+            status: run.status,
+            conclusion: run.conclusion,
+            url: run.html_url,
+            started_at: run.run_started_at,
+            updated_at: run.updated_at,
         }
     }
 }
@@ -131,10 +118,11 @@ impl From<Conclusion> for timing::Conclusion {
 impl From<Job> for timing::Job {
     fn from(job: Job) -> Self {
         Self {
+            id: job.id,
             name: job.name,
             attempt: job.run_attempt,
-            status: job.status.into(),
-            conclusion: job.conclusion.map(Into::into),
+            status: job.status,
+            conclusion: job.conclusion,
             created_at: job.created_at,
             started_at: job.started_at,
             completed_at: job.completed_at,
@@ -149,8 +137,8 @@ impl From<Step> for timing::Step {
         Self {
             number: step.number,
             name: step.name,
-            status: step.status.into(),
-            conclusion: step.conclusion.map(Into::into),
+            status: step.status,
+            conclusion: step.conclusion,
             started_at: step.started_at,
             completed_at: step.completed_at,
         }

@@ -48,22 +48,106 @@ pub enum Status {
     Queued,
     InProgress,
     Completed,
-    /// runner より前で止まっている（承認待ち・`concurrency` の順番待ちなど）か、知らない状態。
-    Held,
+    /// 承認待ち（環境の保護）。
+    Waiting,
+    /// `concurrency` の順番待ち。
+    Pending,
+    Requested,
+    /// GitHub が後から足した状態。
+    Unknown,
 }
 
-/// 終わり方（GitHub の `conclusion`）のうち、測り方が変わる物。ほかは [`Conclusion::Other`]。
+impl Status {
+    const ALL: [Self; 7] = [
+        Self::Queued,
+        Self::InProgress,
+        Self::Completed,
+        Self::Waiting,
+        Self::Pending,
+        Self::Requested,
+        Self::Unknown,
+    ];
+
+    /// GitHub の語。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::InProgress => "in_progress",
+            Self::Completed => "completed",
+            Self::Waiting => "waiting",
+            Self::Pending => "pending",
+            Self::Requested => "requested",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// GitHub の語から。知らない語は [`Status::Unknown`] にして、読むのを止めない。
+    pub fn from_word(word: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|s| s.as_str() == word)
+            .unwrap_or(Self::Unknown)
+    }
+}
+
+/// 終わり方（GitHub の `conclusion`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Conclusion {
     Success,
     Failure,
     Cancelled,
     Skipped,
-    Other,
+    TimedOut,
+    ActionRequired,
+    Neutral,
+    Stale,
+    StartupFailure,
+    /// GitHub が後から足した終わり方。
+    Unknown,
+}
+
+impl Conclusion {
+    const ALL: [Self; 10] = [
+        Self::Success,
+        Self::Failure,
+        Self::Cancelled,
+        Self::Skipped,
+        Self::TimedOut,
+        Self::ActionRequired,
+        Self::Neutral,
+        Self::Stale,
+        Self::StartupFailure,
+        Self::Unknown,
+    ];
+
+    /// GitHub の語。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Failure => "failure",
+            Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+            Self::TimedOut => "timed_out",
+            Self::ActionRequired => "action_required",
+            Self::Neutral => "neutral",
+            Self::Stale => "stale",
+            Self::StartupFailure => "startup_failure",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// GitHub の語から。知らない語は [`Conclusion::Unknown`]。
+    pub fn from_word(word: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.as_str() == word)
+            .unwrap_or(Self::Unknown)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Job {
+    pub id: u64,
     pub name: String,
     /// この job を返した試みの番号（1 から）。
     pub attempt: u32,
@@ -97,7 +181,7 @@ impl Step {
         match self.status {
             Status::Completed => Some(Span::new(self.started_at?, self.completed_at?)),
             Status::InProgress => Some(Span::new(self.started_at?, until)),
-            Status::Queued | Status::Held => None,
+            _ => None,
         }
     }
 }
@@ -109,7 +193,8 @@ pub enum Phase {
     CarriedOver,
     /// `if` や、前の job の落ちで飛ばされた。数えない。
     Skipped,
-    /// runner より前で止まっているか、止まったまま終わった。runner を待っているのではないので数えない。
+    /// runner より前で止まっている（承認待ち・`concurrency` の順番待ちなど）か、止まったまま終わったか、知らない状態。
+    /// runner を待っているのではないので数えない。
     Held,
     /// runner を待っている。
     WaitingForRunner,
@@ -139,7 +224,6 @@ impl Job {
         }
         match self.status {
             Status::Queued => Phase::WaitingForRunner,
-            Status::Held => Phase::Held,
             Status::InProgress => Phase::Running,
             Status::Completed
                 if self.conclusion == Some(Conclusion::Cancelled) && self.runner.is_none() =>
@@ -149,6 +233,7 @@ impl Job {
             // 承認を断られた job など。動いていないので、実行に数えない。
             Status::Completed if self.runner.is_none() => Phase::Held,
             Status::Completed => Phase::Finished,
+            Status::Waiting | Status::Pending | Status::Requested | Status::Unknown => Phase::Held,
         }
     }
 
@@ -248,6 +333,7 @@ mod tests {
 
     fn job(status: Status, conclusion: Option<Conclusion>) -> Job {
         Job {
+            id: 1,
             name: "test".into(),
             attempt: 1,
             status,
@@ -388,7 +474,9 @@ mod tests {
     fn skipped_and_held_jobs_are_not_counted() {
         for j in [
             job(Status::Completed, Some(Conclusion::Skipped)),
-            job(Status::Held, None),
+            job(Status::Waiting, None),
+            job(Status::Pending, None),
+            job(Status::Unknown, None),
         ] {
             let t = j.timing(at(1000));
             assert_eq!((t.waiting, t.running), (None, None));
@@ -436,5 +524,17 @@ mod tests {
         s.status = Status::Completed;
         s.conclusion = Some(Conclusion::Skipped);
         assert_eq!(s.running(at(100)), None);
+    }
+
+    #[test]
+    fn github_words_come_back_the_same() {
+        for s in Status::ALL {
+            assert_eq!(Status::from_word(s.as_str()), s);
+        }
+        for c in Conclusion::ALL {
+            assert_eq!(Conclusion::from_word(c.as_str()), c);
+        }
+        assert_eq!(Status::from_word("something_new"), Status::Unknown);
+        assert_eq!(Conclusion::from_word("something_new"), Conclusion::Unknown);
     }
 }
