@@ -207,8 +207,8 @@ async fn replace_jobs(
         .await?;
     for job in jobs {
         sqlx::query(
-            "insert into jobs(run_id, attempt, id, name, status, conclusion, created_at, started_at, completed_at)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "insert into jobs(run_id, attempt, id, name, status, conclusion, created_at, started_at, completed_at, runner)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         )
         .bind(run)
         .bind(attempt.number)
@@ -219,6 +219,7 @@ async fn replace_jobs(
         .bind(seconds(job.created_at))
         .bind(job.started_at.map(seconds))
         .bind(job.completed_at.map(seconds))
+        .bind(&job.runner)
         .execute(&mut *db)
         .await?;
         for step in &job.steps {
@@ -269,6 +270,7 @@ fn job(row: &SqliteRow, steps: Vec<Step>) -> Result<Job, sqlx::Error> {
         created_at: instant(row, "created_at")?,
         started_at: maybe_instant(row, "started_at")?,
         completed_at: maybe_instant(row, "completed_at")?,
+        runner: row.try_get("runner")?,
         steps,
     })
 }

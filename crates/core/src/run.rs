@@ -73,6 +73,7 @@ mod tests {
             created_at: datetime!(2026-12-01 00:00 UTC),
             started_at: Some(datetime!(2026-12-01 00:00 UTC)),
             completed_at: Some(completed_at),
+            runner: Some("GitHub Actions 1".into()),
             steps: Vec::new(),
         }
     }

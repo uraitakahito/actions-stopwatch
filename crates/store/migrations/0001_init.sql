@@ -41,6 +41,8 @@ create table jobs(
   created_at   integer not null,
   started_at   integer,
   completed_at integer,
+  -- 付いた runner の名。付かなかった job では null
+  runner       text,
   primary key(run_id, attempt, id),
   foreign key(run_id, attempt) references attempts(run_id, number) on delete cascade
 ) strict, without rowid;

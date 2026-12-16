@@ -42,6 +42,7 @@ fn job(id: u64, attempt: u32) -> Job {
         created_at: START,
         started_at: Some(START + Duration::seconds(4)),
         completed_at: Some(START + Duration::minutes(4)),
+        runner: Some("GitHub Actions 1".into()),
         steps: (1..=2)
             .map(|number| Step {
                 number,
