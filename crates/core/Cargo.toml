@@ -8,6 +8,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+time = "0.3"
+
+[dev-dependencies]
+time = { version = "0.3", features = ["macros"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

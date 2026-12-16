@@ -1,0 +1,166 @@
+{
+ "run": {
+  "id": 49782045407,
+  "path": ".github/workflows/release.yml",
+  "run_number": 28,
+  "event": "push",
+  "head_branch": "v4.0.3",
+  "status": "completed",
+  "conclusion": "failure",
+  "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407",
+  "created_at": "2026-12-16T11:22:06Z",
+  "updated_at": "2026-12-16T11:37:08Z",
+  "run_attempt": 2,
+  "run_started_at": "2026-12-16T11:22:04Z"
+ },
+ "jobs": {
+  "total_count": 4,
+  "jobs": [
+   {
+    "id": 153377243152,
+    "run_id": 49782045407,
+    "run_attempt": 2,
+    "name": "check-cli",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407/job/153377243152",
+    "created_at": "2026-12-16T11:22:06Z",
+    "started_at": "2026-12-16T11:22:06Z",
+    "completed_at": "2026-12-16T11:37:07Z",
+    "runner_name": "",
+    "steps": []
+   },
+   {
+    "id": 153377247711,
+    "run_id": 49782045407,
+    "run_attempt": 2,
+    "name": "check",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407/job/153377247711",
+    "created_at": "2026-12-16T11:22:07Z",
+    "started_at": "2026-12-16T11:06:28Z",
+    "completed_at": "2026-12-16T11:08:52Z",
+    "runner_name": "GitHub Actions 1000052305",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:06:29Z",
+      "completed_at": "2026-12-16T11:06:30Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:06:30Z",
+      "completed_at": "2026-12-16T11:06:31Z"
+     },
+     {
+      "number": 3,
+      "name": "tag が Cargo.toml の版と同じで、main の上にあるか",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:06:31Z",
+      "completed_at": "2026-12-16T11:06:31Z"
+     },
+     {
+      "number": 4,
+      "name": "image を作る",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:06:31Z",
+      "completed_at": "2026-12-16T11:08:43Z"
+     },
+     {
+      "number": 5,
+      "name": "gitleaks を入れる（版と checksum を固定）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:43Z",
+      "completed_at": "2026-12-16T11:08:44Z"
+     },
+     {
+      "number": 6,
+      "name": "image に、入ってよい物だけが入っているか（中身の一覧・設定・秘密の走査）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:44Z",
+      "completed_at": "2026-12-16T11:08:45Z"
+     },
+     {
+      "number": 7,
+      "name": "空の image の中で起き、API で置いて読めて、断る答えが restJson1 の形で、止めて起こし直しても残るか",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:45Z",
+      "completed_at": "2026-12-16T11:08:47Z"
+     },
+     {
+      "number": 8,
+      "name": "確かめた image を file にする",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:47Z",
+      "completed_at": "2026-12-16T11:08:47Z"
+     },
+     {
+      "number": 9,
+      "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:47Z",
+      "completed_at": "2026-12-16T11:08:49Z"
+     },
+     {
+      "number": 18,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:49Z",
+      "completed_at": "2026-12-16T11:08:49Z"
+     },
+     {
+      "number": 19,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T11:08:49Z",
+      "completed_at": "2026-12-16T11:08:49Z"
+     }
+    ]
+   },
+   {
+    "id": 153386352540,
+    "run_id": 49782045407,
+    "run_attempt": 2,
+    "name": "push",
+    "status": "completed",
+    "conclusion": "skipped",
+    "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407/job/153386352540",
+    "created_at": "2026-12-16T11:37:08Z",
+    "started_at": "2026-12-16T11:37:08Z",
+    "completed_at": "2026-12-16T11:37:07Z",
+    "runner_name": null,
+    "steps": []
+   },
+   {
+    "id": 153386352945,
+    "run_id": 49782045407,
+    "run_attempt": 2,
+    "name": "docs",
+    "status": "completed",
+    "conclusion": "skipped",
+    "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407/job/153386352945",
+    "created_at": "2026-12-16T11:37:08Z",
+    "started_at": "2026-12-16T11:37:08Z",
+    "completed_at": "2026-12-16T11:37:07Z",
+    "runner_name": null,
+    "steps": []
+   }
+  ]
+ }
+}

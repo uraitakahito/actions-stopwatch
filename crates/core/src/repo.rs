@@ -47,7 +47,8 @@ impl FromStr for RepoName {
         let owner_ok = (1..=39).contains(&owner.len())
             && owner
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+                // `_` は、企業が管理する利用者（Enterprise Managed Users）の名に入る。
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
         let name_ok = (1..=100).contains(&name.len())
             && name != "."
             && name != ".."
@@ -74,6 +75,12 @@ mod tests {
         assert_eq!(repo.owner(), "octo-org");
         assert_eq!(repo.name(), "hello.world_1");
         assert_eq!(repo.to_string(), "octo-org/hello.world_1");
+    }
+
+    #[test]
+    fn accepts_the_longest_names() {
+        let longest = format!("{}_x/{}", "a".repeat(37), "x".repeat(100));
+        assert_eq!(longest.parse::<RepoName>().unwrap().to_string(), longest);
     }
 
     #[test]

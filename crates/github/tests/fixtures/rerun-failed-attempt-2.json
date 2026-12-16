@@ -1,0 +1,711 @@
+{
+ "run": {
+  "id": 48951670952,
+  "path": ".github/workflows/ci.yml",
+  "run_number": 373,
+  "event": "pull_request",
+  "head_branch": "t-ekc9/overview",
+  "status": "completed",
+  "conclusion": "failure",
+  "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952",
+  "created_at": "2026-12-12T08:26:31Z",
+  "updated_at": "2026-12-12T08:27:33Z",
+  "run_attempt": 2,
+  "run_started_at": "2026-12-12T08:26:30Z"
+ },
+ "jobs": {
+  "total_count": 6,
+  "jobs": [
+   {
+    "id": 150561954024,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "web",
+    "status": "completed",
+    "conclusion": "failure",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561954024",
+    "created_at": "2026-12-12T08:26:31Z",
+    "started_at": "2026-12-12T08:26:33Z",
+    "completed_at": "2026-12-12T08:27:33Z",
+    "runner_name": "GitHub Actions 1000050231",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:26:34Z",
+      "completed_at": "2026-12-12T08:26:35Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:26:35Z",
+      "completed_at": "2026-12-12T08:26:36Z"
+     },
+     {
+      "number": 3,
+      "name": "Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:26:36Z",
+      "completed_at": "2026-12-12T08:26:53Z"
+     },
+     {
+      "number": 4,
+      "name": "Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:26:53Z",
+      "completed_at": "2026-12-12T08:26:54Z"
+     },
+     {
+      "number": 5,
+      "name": "Run ci/build-web.sh",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:26:54Z",
+      "completed_at": "2026-12-12T08:27:09Z"
+     },
+     {
+      "number": 6,
+      "name": "Run cargo clippy --locked --target wasm32-unknown-unknown -p hexascope-app -- -D warnings",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:27:09Z",
+      "completed_at": "2026-12-12T08:27:11Z"
+     },
+     {
+      "number": 7,
+      "name": "Run cargo test --locked -p hexascope",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-12T08:27:11Z",
+      "completed_at": "2026-12-12T08:27:31Z"
+     },
+     {
+      "number": 12,
+      "name": "Post Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-12T08:27:31Z",
+      "completed_at": "2026-12-12T08:27:31Z"
+     },
+     {
+      "number": 13,
+      "name": "Post Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:27:31Z",
+      "completed_at": "2026-12-12T08:27:31Z"
+     },
+     {
+      "number": 14,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:27:31Z",
+      "completed_at": "2026-12-12T08:27:31Z"
+     },
+     {
+      "number": 15,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:27:31Z",
+      "completed_at": "2026-12-12T08:27:31Z"
+     }
+    ]
+   },
+   {
+    "id": 150561955470,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "e2e",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561955470",
+    "created_at": "2026-12-12T08:26:32Z",
+    "started_at": "2026-12-12T08:20:18Z",
+    "completed_at": "2026-12-12T08:25:59Z",
+    "runner_name": "GitHub Actions 1000050208",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:19Z",
+      "completed_at": "2026-12-12T08:20:20Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:21Z",
+      "completed_at": "2026-12-12T08:20:21Z"
+     },
+     {
+      "number": 3,
+      "name": "Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:21Z",
+      "completed_at": "2026-12-12T08:20:37Z"
+     },
+     {
+      "number": 4,
+      "name": "Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:37Z",
+      "completed_at": "2026-12-12T08:20:38Z"
+     },
+     {
+      "number": 5,
+      "name": "画面を WebAssembly にして、server が埋め込む置き場に置く",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:38Z",
+      "completed_at": "2026-12-12T08:20:52Z"
+     },
+     {
+      "number": 6,
+      "name": "試験が起こす hexascope（画面を埋め込んだ物）を作る",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:52Z",
+      "completed_at": "2026-12-12T08:20:59Z"
+     },
+     {
+      "number": 7,
+      "name": "相手の castlist の binary を、出した版の image から取り出す",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:59Z",
+      "completed_at": "2026-12-12T08:21:02Z"
+     },
+     {
+      "number": 8,
+      "name": "Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:02Z",
+      "completed_at": "2026-12-12T08:21:05Z"
+     },
+     {
+      "number": 9,
+      "name": "Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:05Z",
+      "completed_at": "2026-12-12T08:21:11Z"
+     },
+     {
+      "number": 10,
+      "name": "Node の依存を、lock のとおりに入れる",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:11Z",
+      "completed_at": "2026-12-12T08:21:12Z"
+     },
+     {
+      "number": 11,
+      "name": "Chromium の cache（版は lock の Playwright の版で決まる）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:12Z",
+      "completed_at": "2026-12-12T08:21:14Z"
+     },
+     {
+      "number": 12,
+      "name": "Chromium と、それが要る library を入れる",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:14Z",
+      "completed_at": "2026-12-12T08:21:38Z"
+     },
+     {
+      "number": 13,
+      "name": "画面の試験（開く・console と CSP・配る物・canvas・castlist に届かない時・URL の引数）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:38Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 14,
+      "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 23,
+      "name": "Post Chromium の cache（版は lock の Playwright の版で決まる）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 24,
+      "name": "Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 25,
+      "name": "Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 26,
+      "name": "Post Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 27,
+      "name": "Post Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:56Z"
+     },
+     {
+      "number": 28,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:56Z",
+      "completed_at": "2026-12-12T08:25:57Z"
+     },
+     {
+      "number": 29,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:25:57Z",
+      "completed_at": "2026-12-12T08:25:57Z"
+     }
+    ]
+   },
+   {
+    "id": 150561955763,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "advisories",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561955763",
+    "created_at": "2026-12-12T08:26:32Z",
+    "started_at": "2026-12-12T08:20:16Z",
+    "completed_at": "2026-12-12T08:21:15Z",
+    "runner_name": "GitHub Actions 1000050210",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:17Z",
+      "completed_at": "2026-12-12T08:20:18Z"
+     },
+     {
+      "number": 2,
+      "name": "Build EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:18Z",
+      "completed_at": "2026-12-12T08:20:31Z"
+     },
+     {
+      "number": 3,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:31Z",
+      "completed_at": "2026-12-12T08:20:32Z"
+     },
+     {
+      "number": 4,
+      "name": "Run EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:32Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     },
+     {
+      "number": 5,
+      "name": "Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:58Z",
+      "completed_at": "2026-12-12T08:21:06Z"
+     },
+     {
+      "number": 6,
+      "name": "Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:06Z",
+      "completed_at": "2026-12-12T08:21:10Z"
+     },
+     {
+      "number": 7,
+      "name": "Run pnpm audit",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:10Z",
+      "completed_at": "2026-12-12T08:21:11Z"
+     },
+     {
+      "number": 12,
+      "name": "Post Run actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:11Z",
+      "completed_at": "2026-12-12T08:21:11Z"
+     },
+     {
+      "number": 13,
+      "name": "Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:11Z",
+      "completed_at": "2026-12-12T08:21:11Z"
+     },
+     {
+      "number": 14,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:11Z",
+      "completed_at": "2026-12-12T08:21:12Z"
+     },
+     {
+      "number": 15,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:12Z",
+      "completed_at": "2026-12-12T08:21:12Z"
+     }
+    ]
+   },
+   {
+    "id": 150561956245,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "model",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561956245",
+    "created_at": "2026-12-12T08:26:32Z",
+    "started_at": "2026-12-12T08:20:16Z",
+    "completed_at": "2026-12-12T08:21:02Z",
+    "runner_name": "GitHub Actions 1000050206",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:17Z",
+      "completed_at": "2026-12-12T08:20:21Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:21Z",
+      "completed_at": "2026-12-12T08:20:25Z"
+     },
+     {
+      "number": 3,
+      "name": "Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:25Z",
+      "completed_at": "2026-12-12T08:20:42Z"
+     },
+     {
+      "number": 4,
+      "name": "Smithy の版を読む",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:42Z",
+      "completed_at": "2026-12-12T08:20:42Z"
+     },
+     {
+      "number": 5,
+      "name": "Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:42Z",
+      "completed_at": "2026-12-12T08:20:45Z"
+     },
+     {
+      "number": 6,
+      "name": "Run ci/gen.sh --check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:45Z",
+      "completed_at": "2026-12-12T08:20:51Z"
+     },
+     {
+      "number": 7,
+      "name": "Run JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-} -Djdk.net.hosts.file=/dev/null\" ci/gen.sh --check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:51Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     },
+     {
+      "number": 12,
+      "name": "Post Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:58Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     },
+     {
+      "number": 13,
+      "name": "Post Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:58Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     },
+     {
+      "number": 14,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:58Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     },
+     {
+      "number": 15,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:58Z",
+      "completed_at": "2026-12-12T08:20:58Z"
+     }
+    ]
+   },
+   {
+    "id": 150561982647,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "test",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561982647",
+    "created_at": "2026-12-12T08:26:37Z",
+    "started_at": "2026-12-12T08:20:15Z",
+    "completed_at": "2026-12-12T08:21:20Z",
+    "runner_name": "GitHub Actions 1000050205",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:16Z",
+      "completed_at": "2026-12-12T08:20:17Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:17Z",
+      "completed_at": "2026-12-12T08:20:18Z"
+     },
+     {
+      "number": 3,
+      "name": "Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:18Z",
+      "completed_at": "2026-12-12T08:20:34Z"
+     },
+     {
+      "number": 4,
+      "name": "Run cargo fmt --all --check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:34Z",
+      "completed_at": "2026-12-12T08:20:35Z"
+     },
+     {
+      "number": 5,
+      "name": "Run cargo clippy --locked --all-targets -- -D warnings",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:35Z",
+      "completed_at": "2026-12-12T08:20:41Z"
+     },
+     {
+      "number": 6,
+      "name": "Run cargo test --locked",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:41Z",
+      "completed_at": "2026-12-12T08:21:10Z"
+     },
+     {
+      "number": 7,
+      "name": "Run cargo test --locked -p castlist_client",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:10Z",
+      "completed_at": "2026-12-12T08:21:16Z"
+     },
+     {
+      "number": 8,
+      "name": "Run ci/check-wording.sh",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:16Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     },
+     {
+      "number": 9,
+      "name": "Run ci/test-check-wording.sh",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:17Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     },
+     {
+      "number": 10,
+      "name": "Run ci/test-check-release-version.sh",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:17Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     },
+     {
+      "number": 19,
+      "name": "Post Run actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:17Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     },
+     {
+      "number": 20,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:17Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     },
+     {
+      "number": 21,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:21:17Z",
+      "completed_at": "2026-12-12T08:21:17Z"
+     }
+    ]
+   },
+   {
+    "id": 150561983552,
+    "run_id": 48951670952,
+    "run_attempt": 2,
+    "name": "image",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952/job/150561983552",
+    "created_at": "2026-12-12T08:26:37Z",
+    "started_at": "2026-12-12T08:20:18Z",
+    "completed_at": "2026-12-12T08:24:49Z",
+    "runner_name": "GitHub Actions 1000050209",
+    "steps": [
+     {
+      "number": 1,
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:19Z",
+      "completed_at": "2026-12-12T08:20:19Z"
+     },
+     {
+      "number": 2,
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:19Z",
+      "completed_at": "2026-12-12T08:20:20Z"
+     },
+     {
+      "number": 3,
+      "name": "Run docker build --provenance=false --sbom=false -t hexascope:ci -f Containerfile .",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:20:20Z",
+      "completed_at": "2026-12-12T08:24:40Z"
+     },
+     {
+      "number": 4,
+      "name": "gitleaks を入れる（版と checksum を固定）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:24:40Z",
+      "completed_at": "2026-12-12T08:24:40Z"
+     },
+     {
+      "number": 5,
+      "name": "image に、入ってよい物だけが入っているか（中身の一覧・設定・秘密の走査）",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:24:40Z",
+      "completed_at": "2026-12-12T08:24:42Z"
+     },
+     {
+      "number": 6,
+      "name": "空の image の中で起き、build した画面を配り、castlist に届き、断るべき物を断り、止めて起こし直せるか",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:24:42Z",
+      "completed_at": "2026-12-12T08:24:47Z"
+     },
+     {
+      "number": 12,
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:24:47Z",
+      "completed_at": "2026-12-12T08:24:47Z"
+     },
+     {
+      "number": 13,
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T08:24:47Z",
+      "completed_at": "2026-12-12T08:24:47Z"
+     }
+    ]
+   }
+  ]
+ }
+}

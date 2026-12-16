@@ -5,4 +5,15 @@ yanked = "deny"
 # crate の license。actions-stopwatch は MIT で配る（image に、crate の code が入る）。
 # ここに無い license の crate が入ると落ちる。足す時は、MIT の物と一緒に配れるかを見てから、PR で足す。
 [licenses]
-allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Unicode-3.0",
+  # TLS の部品（ring・rustls-webpki・untrusted）と、その中の subtle。どちらも、著作権の表示と license の文を添えれば MIT の物と配れる。
+  "ISC",
+  "BSD-3-Clause",
+]
+exceptions = [
+  # Mozilla の根の証明書の一覧（code ではなくデータ）。配る時に、この license の文を添える。
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
