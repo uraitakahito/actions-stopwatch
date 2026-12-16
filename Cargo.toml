@@ -1,8 +1,21 @@
 # GitHub Actions の run と job の時刻を読み、runner を待った時間と動いていた時間に分けて残すサービス（actions-stopwatch）。
-# 純粋な計算は crates/core、GitHub に聞く部品は crates/github、残す DB は crates/store、CLI は crates/cli（docs/src/development.md の「crate」）。
+# 純粋な計算は crates/core、GitHub に聞く部品は crates/github、残す DB は crates/store、CLI は crates/cli、
+# API の server は crates/server（docs/src/development.md の「crate」）。
+# API の定義 model/ から ci/gen.sh で作る crate が 2 つ: server の骨 crates/actions-stopwatch-sdk と、呼ぶ側 crates/actions-stopwatch-client。
 [workspace]
-members = ["crates/core", "crates/github", "crates/store", "crates/cli"]
+members = [
+  "crates/core",
+  "crates/github",
+  "crates/store",
+  "crates/server",
+  "crates/cli",
+  "crates/actions-stopwatch-sdk",
+  "crates/actions-stopwatch-client",
+]
 resolver = "3"
+# 生成した crate は手で直さないので、既定の cargo の命令（clippy・test）からは外す。
+# 定義の例から作った試験は、CI が `cargo test --locked -p actions_stopwatch_sdk` で流す。
+default-members = ["crates/core", "crates/github", "crates/store", "crates/server", "crates/cli"]
 
 [workspace.package]
 # 版はここだけに書く。

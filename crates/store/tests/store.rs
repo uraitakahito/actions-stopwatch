@@ -6,8 +6,7 @@ use actions_stopwatch_core::pace::{Limit, Reply};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
-use actions_stopwatch_store::Store;
-use sqlx::Connection;
+use actions_stopwatch_store::{Kept, Place, Repo, Store};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -58,6 +57,12 @@ fn job(id: u64, attempt: u32) -> Job {
     }
 }
 
+/// run の試みと job。
+async fn kept(store: &Store, run_id: u64) -> Vec<(Attempt, Vec<Job>)> {
+    let read = store.attempts(run_id).await.unwrap();
+    read.into_iter().map(|k| (k.attempt, k.jobs)).collect()
+}
+
 /// 終わる前の姿。
 fn running(number: u32) -> (Attempt, Vec<Job>) {
     let attempt = Attempt {
@@ -83,7 +88,7 @@ async fn saving_twice_changes_nothing() {
     for _ in 0..2 {
         store.save(&repo(), &first, &jobs).await.unwrap();
         assert_eq!(
-            store.attempts(first.run_id).await.unwrap(),
+            kept(&store, first.run_id).await,
             [(first.clone(), jobs.clone())]
         );
     }
@@ -101,10 +106,7 @@ async fn every_attempt_of_a_rerun_stays() {
     for (attempt, jobs) in expected.iter().rev() {
         store.save(&repo(), attempt, jobs).await.unwrap();
     }
-    assert_eq!(
-        store.attempts(expected[0].0.run_id).await.unwrap(),
-        expected
-    );
+    assert_eq!(kept(&store, expected[0].0.run_id).await, expected);
 }
 
 #[tokio::test]
@@ -113,10 +115,10 @@ async fn running_attempt_is_replaced_when_it_ends_but_not_the_other_way() {
     let store = Store::open(&dir.path().join("a.db")).await.unwrap();
     let before = running(1);
     let after = (attempt(1), vec![job(1, 1), job(2, 1)]);
-    for (next, kept) in [(&before, &before), (&after, &after), (&before, &after)] {
+    for (next, expected) in [(&before, &before), (&after, &after), (&before, &after)] {
         store.save(&repo(), &next.0, &next.1).await.unwrap();
-        let read = store.attempts(before.0.run_id).await.unwrap();
-        assert_eq!(read, std::slice::from_ref(kept));
+        let read = kept(&store, before.0.run_id).await;
+        assert_eq!(read, std::slice::from_ref(expected));
     }
 }
 
@@ -137,23 +139,15 @@ async fn an_answer_with_less_does_not_erase_what_was_kept() {
     for answer in [jobs.clone(), without_steps, Vec::new()] {
         store.save(&repo(), &done, &answer).await.unwrap();
         let read = store.attempts(done.run_id).await.unwrap();
-        assert_eq!(read, [(done.clone(), jobs.clone())]);
+        // 終わりの時刻も、job が無い答えの updated_at に替わらない。
+        let expected = Kept {
+            repo: repo(),
+            attempt: done.clone(),
+            ended_at: jobs[0].completed_at,
+            jobs: jobs.clone(),
+        };
+        assert_eq!(read, [expected]);
     }
-    // 終わりの時刻は読み返す型に無いので、表で見る（job が無い答えの updated_at に替わっていないか）。
-    store.close().await;
-    let mut db = sqlx::SqliteConnection::connect_with(
-        &sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("a.db")),
-    )
-    .await
-    .unwrap();
-    let ended: i64 = sqlx::query_scalar("select ended_at from attempts")
-        .fetch_one(&mut db)
-        .await
-        .unwrap();
-    assert_eq!(
-        Some(ended),
-        jobs[0].completed_at.map(|t| t.unix_timestamp())
-    );
 }
 
 /// 新しい file を、いくつもの接続が同時に開く（server と収集が、初めて一緒に起きた時）。
@@ -196,7 +190,7 @@ async fn writes_as_another_process() {
             .await
             .unwrap();
         let read = store.attempts(attempt(1).run_id).await.unwrap();
-        assert!(read.iter().all(|(_, jobs)| jobs.len() == 2));
+        assert!(read.iter().all(|kept| kept.jobs.len() == 2));
     }
 }
 
@@ -215,7 +209,7 @@ async fn two_processes_share_a_new_file() {
         .await
         .unwrap()
         .iter()
-        .map(|(a, _)| a.number)
+        .map(|kept| kept.attempt.number)
         .collect();
     assert_eq!(numbers, (1..=2 * ROUNDS).collect::<Vec<_>>());
 }
@@ -257,4 +251,141 @@ async fn a_later_answer_does_not_shorten_the_wait() {
         assert_eq!(wait, long.into());
     }
     assert_eq!(long.limit, Limit::RetryAfter);
+}
+
+#[tokio::test]
+async fn a_repo_is_measured_from_when_it_was_first_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    // run を残しただけの repo には、測り始めた時が無い。
+    store.save(&repo(), &attempt(1), &[]).await.unwrap();
+    let saved_only = Repo {
+        name: repo(),
+        recorded_since: None,
+    };
+    assert_eq!(store.repos().await.unwrap(), [saved_only]);
+    let measured = Repo {
+        name: repo(),
+        recorded_since: Some(START),
+    };
+    let other_case: RepoName = "Octo/Hello".parse().unwrap();
+    for (name, at) in [(&repo(), START), (&other_case, START + Duration::days(1))] {
+        assert_eq!(store.add_repo(name, at).await.unwrap(), measured);
+    }
+    assert_eq!(store.repos().await.unwrap(), [measured]);
+    assert!(store.has_repo(&other_case).await.unwrap());
+}
+
+#[tokio::test]
+async fn removing_a_repo_removes_only_its_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    let other: RepoName = "octo/other".parse().unwrap();
+    let elsewhere = Attempt {
+        run_id: 1,
+        ..attempt(1)
+    };
+    store
+        .save(&repo(), &attempt(1), &[job(1, 1)])
+        .await
+        .unwrap();
+    store.save(&other, &elsewhere, &[job(1, 1)]).await.unwrap();
+    assert!(store.remove_repo(&repo()).await.unwrap());
+    assert!(!store.remove_repo(&repo()).await.unwrap());
+    assert!(kept(&store, attempt(1).run_id).await.is_empty());
+    assert_eq!(kept(&store, 1).await, [(elsewhere, vec![job(1, 1)])]);
+}
+
+/// 始まりと終わり（`None` は走っている）の違う run を 1 つずつ残す。run の id は、並べた順に 1 から。
+async fn save_runs(store: &Store, spans: &[(Duration, Option<Duration>)]) {
+    for (id, (start, end)) in (1..).zip(spans) {
+        let like = if end.is_some() {
+            attempt(1)
+        } else {
+            running(1).0
+        };
+        let attempt = Attempt {
+            run_id: id,
+            started_at: START + *start,
+            updated_at: START + end.unwrap_or(*start),
+            ..like
+        };
+        store.save(&repo(), &attempt, &[]).await.unwrap();
+    }
+}
+
+fn ids(read: &[Kept]) -> Vec<u64> {
+    read.iter().map(|kept| kept.attempt.run_id).collect()
+}
+
+#[tokio::test]
+async fn a_period_takes_in_whatever_overlaps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    let minute = Duration::minutes;
+    save_runs(
+        &store,
+        &[
+            (minute(0), Some(minute(10))),  // 期間の始まりちょうどに終わる
+            (minute(5), Some(minute(15))),  // 期間の始まりをまたぐ
+            (minute(1), None),              // 前から走っている
+            (minute(10), Some(minute(10))), // 期間の始まりちょうどの、長さ 0
+            (minute(12), Some(minute(13))), // 期間の中
+            (minute(19), Some(minute(30))), // 期間の終わりをまたぐ
+            (minute(20), Some(minute(21))), // 期間の終わりちょうどに始まる
+            (minute(0), Some(minute(60))),  // 期間を覆う
+        ],
+    )
+    .await;
+    let (from, to) = (START + minute(10), START + minute(20));
+    let read = store.overlapping(from, to, None, None, 100).await.unwrap();
+    assert_eq!(ids(&read), [8, 3, 2, 4, 5, 6]);
+
+    // 秒より細かい端。
+    let half = Duration::milliseconds(500);
+    let read = store
+        .overlapping(from + half, to + half, None, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(ids(&read), [8, 3, 2, 5, 6, 7]);
+}
+
+#[tokio::test]
+async fn pages_join_without_a_gap_or_a_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    // 同じ秒に始まった run が、頁の境をまたぐ。
+    let same = (Duration::ZERO, Some(Duration::minutes(1)));
+    let later = (Duration::seconds(1), Some(Duration::minutes(1)));
+    save_runs(&store, &[same, same, same, later, later]).await;
+    let (from, to) = (START, START + Duration::hours(1));
+    let (mut forward, mut backward) = (Vec::new(), Vec::new());
+    let (mut next, mut previous): (Option<Place>, Option<Place>) = (None, None);
+    for _ in 0..3 {
+        let page = store.overlapping(from, to, None, next, 2).await.unwrap();
+        next = page.last().map(Kept::place);
+        forward.extend(ids(&page));
+        let page = store.latest(None, previous, 2).await.unwrap();
+        previous = page.last().map(Kept::place);
+        backward.extend(ids(&page));
+    }
+    assert_eq!(forward, [1, 2, 3, 4, 5]);
+    assert_eq!(backward, [5, 4, 3, 2, 1]);
+}
+
+#[tokio::test]
+async fn lists_can_be_limited_to_one_repo() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    save_runs(&store, &[(Duration::ZERO, Some(Duration::minutes(1)))]).await;
+    let to = START + Duration::hours(1);
+    for (name, found) in [("Octo/Hello", 1), ("octo/other", 0)] {
+        let name: RepoName = name.parse().unwrap();
+        let latest = store.latest(Some(&name), None, 9).await.unwrap();
+        let overlapping = store
+            .overlapping(START, to, Some(&name), None, 9)
+            .await
+            .unwrap();
+        assert_eq!((latest.len(), overlapping.len()), (found, found));
+    }
 }

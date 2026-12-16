@@ -26,6 +26,48 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo test --locked
+      # 定義の例（@httpRequestTests・@httpResponseTests）から作った、生成した server の骨の中の試験。
+      - run: cargo test --locked -p actions_stopwatch_sdk
+      # 呼ぶ側の crate が build できるか（既定の member の外なので、名指す）。
+      - run: cargo build --locked -p actions_stopwatch_client
+  model:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 定義を release の tag と比べるため、tag も取る。
+          fetch-depth: 0
+      # 生成した code の字の並びを、rust-toolchain.toml の版の rustfmt で整える。
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      # cache の key の頭に Smithy の版を入れる（下の restore-keys で、同じ版の cache だけを戻すため）。
+      - name: Smithy の版を読む
+        id: smithy
+        run: |
+          version=$(sed -n 's/^SMITHY_VERSION=//p' ci/gen.sh)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::ci/gen.sh の SMITHY_VERSION= の行を読めない（${version}）"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Smithy の CLI の zip・生成器とその依存の jar・公開から 2 日たったと見た印を置き、毎回は取りに行かない
+      # （runner は IP を分け合うので、混むと 429 で断られる）。戻した物も、ci/gen.sh が毎回 digest と sha1 を見る。
+      # 開いた CLI は置かない（digest を見ないまま走らせることになるため）。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/actions-stopwatch-smithy
+            !~/.cache/actions-stopwatch-smithy/*/smithy-cli-*
+          key: smithy-${{ runner.os }}-${{ runner.arch }}-${{ steps.smithy.outputs.version }}-${{ hashFiles('ci/gen.sh', 'model/smithy-build.json', 'model/smithy-lock.json') }}
+          restore-keys: |
+            smithy-${{ runner.os }}-${{ runner.arch }}-${{ steps.smithy.outputs.version }}-
+      # 定義（model/）から作った 2 つの crate が、入れてある物と同じか。
+      # token は Smithy の CLI の zip を取るため（認証の無い取りは、混むと断られる）。この段にだけ渡す。
+      - run: ci/gen.sh --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # 定義が、最新の release から壊す形に変わっていないか。
+      - run: ci/gen.sh --diff
+      # その確かめが、壊す変わりを本当に止めるか。
+      - run: ci/test-gen-diff.sh
   advisories:
     runs-on: ubuntu-latest
     timeout-minutes: 10

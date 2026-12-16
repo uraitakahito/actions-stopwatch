@@ -4,13 +4,14 @@
 //! 読んでから書く鍵に上げると、その間にほかの process が書いていれば、待たずに断られるため。
 
 mod calls;
+mod repos;
+mod runs;
 
-use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use actions_stopwatch_core::repo::RepoName;
+use actions_stopwatch_core::repo::{InvalidRepoName, RepoName};
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
 use sqlx::migrate::{MigrateError, Migrator};
@@ -20,6 +21,9 @@ use sqlx::sqlite::{
 use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
+
+pub use repos::Repo;
+pub use runs::{Kept, Place};
 
 /// ほかの process が書き終わるのを待つ長さ。書くのは 1 つの試みごとなので、ふつうは 1 秒も掛からない。
 const BUSY_WAIT: Duration = Duration::from_secs(5);
@@ -53,6 +57,13 @@ impl std::error::Error for Error {}
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(e)
+    }
+}
+
+impl Error {
+    /// ほかの process が書いていて、待ちきれなかったか。少し後なら通る。
+    pub fn is_busy(&self) -> bool {
+        matches!(self, Self::Db(e) if matches!(e, sqlx::Error::PoolTimedOut) || is_busy(e))
     }
 }
 
@@ -120,44 +131,6 @@ impl Store {
         }
         tx.commit().await?;
         Ok(())
-    }
-
-    /// run の試みをみな、番号の順に。
-    pub async fn attempts(&self, run_id: u64) -> Result<Vec<(Attempt, Vec<Job>)>, Error> {
-        // 3 つの表を、同じ時の中身で読む。
-        let mut tx = self.pool.begin().await?;
-        let run = run_id.cast_signed();
-        let mut steps: HashMap<(i64, i64), Vec<Step>> = HashMap::new();
-        for row in sqlx::query("select * from steps where run_id = ?1 order by number")
-            .bind(run)
-            .fetch_all(&mut *tx)
-            .await?
-        {
-            let key = (row.try_get("attempt")?, row.try_get("job")?);
-            steps.entry(key).or_default().push(step(&row)?);
-        }
-        let mut jobs: HashMap<i64, Vec<Job>> = HashMap::new();
-        for row in sqlx::query("select * from jobs where run_id = ?1 order by id")
-            .bind(run)
-            .fetch_all(&mut *tx)
-            .await?
-        {
-            let number = row.try_get("attempt")?;
-            let steps = steps
-                .remove(&(number, row.try_get("id")?))
-                .unwrap_or_default();
-            jobs.entry(number).or_default().push(job(&row, steps)?);
-        }
-        let mut attempts = Vec::new();
-        for row in sqlx::query("select * from attempts where run_id = ?1 order by number")
-            .bind(run)
-            .fetch_all(&mut *tx)
-            .await?
-        {
-            let jobs = jobs.remove(&row.try_get("number")?).unwrap_or_default();
-            attempts.push((attempt(&row)?, jobs));
-        }
-        Ok(attempts)
     }
 }
 
@@ -296,6 +269,11 @@ fn step(row: &SqliteRow) -> Result<Step, sqlx::Error> {
         started_at: maybe_instant(row, "started_at")?,
         completed_at: maybe_instant(row, "completed_at")?,
     })
+}
+
+fn repo_name(name: &str) -> Result<RepoName, sqlx::Error> {
+    name.parse()
+        .map_err(|e: InvalidRepoName| sqlx::Error::Decode(e.into()))
 }
 
 fn status(row: &SqliteRow) -> Result<Status, sqlx::Error> {

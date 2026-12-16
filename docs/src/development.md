@@ -14,6 +14,10 @@
 | lint | `cargo clippy --locked --all-targets -- -D warnings` | push の前と CI |
 | 注の link | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | push の前と CI |
 | 試験 | `cargo test --locked` | push の前と CI |
+| 生成した server の骨の試験 | `cargo test --locked -p actions_stopwatch_sdk` | CI |
+| 生成した呼ぶ側の build | `cargo build --locked -p actions_stopwatch_client` | CI |
+| 生成した物が定義と同じか | `ci/gen.sh --check` | CI（job は `model`） |
+| 定義が最新の release から壊れていないか | `ci/gen.sh --diff`（その確かめの試験は `ci/test-gen-diff.sh`） | CI（job は `model`） |
 | 本 | `mdbook build docs` | push の前と CI |
 | 弱点と license | `cargo deny --workspace check advisories licenses` | CI（PR ごとと週に 1 度） |
 
@@ -28,9 +32,29 @@ main には、CI の `test`・`advisories`・`docs` がみな通らないと mer
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
 | `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ちも残す |
+| `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
+| `crates/actions-stopwatch-sdk`・`crates/actions-stopwatch-client` | 定義から作った server の骨と、呼ぶ側。手で直さない |
 
 計算の試験は、GitHub が実際に返した応答（`crates/github/tests/fixtures/`）でも確かめる。
+
+## API
+
+定義は `model/model/actions-stopwatch.smithy`（Smithy）。変えたら `ci/gen.sh` を流し、作り直した 2 つの crate も一緒に commit する。生成器の版（`model/smithy-build.json`）を変えた時は、先に `ci/gen.sh --lock` で jar の一覧を作り直す。
+
+| 操作 | 道 | 中身 |
+|---|---|---|
+| `GetHealth` | `GET /healthz` | 動いているかと、server の今の時刻 |
+| `PutRepo` | `PUT /api/repos/{owner}/{name}` | 測る repo を足す |
+| `ListRepos` | `GET /api/repos` | 記録のある repo をみな |
+| `RemoveRepo` | `DELETE /api/repos/{owner}/{name}` | 測るのをやめ、その repo の記録もみな消す（戻せない） |
+| `ListRuns` | `GET /api/runs` | run の試みを新しい順に |
+| `GetRun` | `GET /api/runs/{runId}` | run 1 つの試みをみな。job と step まで |
+| `ListRunTimelines` | `GET /api/run-timelines?from=…&to=…` | 期間に重なる試みを、待ちと実行の区間を付けて |
+
+時刻は RFC 3339。GitHub の `status`・`conclusion` は enum にせず字で返す（GitHub が語を足しても、読む側が壊れない）。
+
+server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必ず渡す）、待ち受ける所は `ACTIONS_STOPWATCH_LISTEN`（既定は `127.0.0.1:8809`）。認証は無いので、`Host` が `127.0.0.1`・`localhost` でない要求と、browser の中のページからの書く要求を断る。
 
 ## GitHub に聞く間
 
