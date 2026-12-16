@@ -5,6 +5,44 @@ use actions_stopwatch_core::timing::{self, Conclusion, Status};
 use serde::{Deserialize, Deserializer};
 use time::OffsetDateTime;
 
+/// App が入っている所（`GET /app/installations`）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Installation {
+    pub id: u64,
+}
+
+/// 残りの回数（`GET /rate_limit`）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct RateLimits {
+    pub resources: Resources,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Resources {
+    pub core: RateLimit,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RateLimit {
+    pub limit: u32,
+    pub remaining: u32,
+    #[serde(with = "time::serde::timestamp")]
+    pub reset: OffsetDateTime,
+}
+
+/// App を入れた repo の一覧（`GET /installation/repositories`）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct InstalledRepos {
+    /// ページに分ける前の数。
+    pub total_count: usize,
+    pub repositories: Vec<InstalledRepo>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct InstalledRepo {
+    pub full_name: String,
+}
+
 /// run の一覧（`GET /repos/{repo}/actions/runs`）。
 #[derive(Clone, Debug, Deserialize)]
 pub struct RunPage {
