@@ -27,7 +27,7 @@ use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
 
 pub use collector::{Numbered, Standing};
-pub use listing::{DueList, Listing};
+pub use listing::{DueList, Listing, Seen};
 pub use queue::{Failure, Fetch, Kind};
 pub use repos::Repo;
 pub use runs::{Kept, Place};

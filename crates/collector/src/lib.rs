@@ -19,7 +19,7 @@ use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Job};
 use actions_stopwatch_github::api::{Run, Unreadable};
 use actions_stopwatch_github::client::{Answer, Client, Clock, Error, PER_PAGE};
-use actions_stopwatch_store::{self as store, DueList, Failure, Fetch, Kind, Store};
+use actions_stopwatch_store::{self as store, DueList, Failure, Fetch, Kind, Seen, Store};
 use time::{Duration, OffsetDateTime};
 
 /// 一覧に出るのが遅れた run を落とさないよう、前に聞き始めた時より、これだけ前まで見る。
@@ -58,7 +58,7 @@ struct Walk {
     /// 遡って見る回か。
     review: bool,
     page: u32,
-    seen: Vec<u64>,
+    seen: Seen,
     first: FirstPage,
 }
 
@@ -66,7 +66,7 @@ struct Walk {
 #[derive(Clone, Default)]
 struct FirstPage {
     etag: Option<String>,
-    runs: Vec<u64>,
+    runs: Seen,
 }
 
 #[derive(Default)]
@@ -143,16 +143,17 @@ impl Collector {
 
     /// 要求を 1 つまで送り、答えと、収集の状態を残す。
     pub async fn step(&mut self) -> Result<Step, store::Error> {
-        let now = (self.clock)();
-        if self.started {
-            self.store.collector_beat(now).await?;
-        } else {
-            self.store.collector_started(now).await?;
+        if !self.started {
+            self.store.collector_started((self.clock)()).await?;
             self.started = true;
         }
         let step = self.advance().await?;
         let now = (self.clock)();
+        // 答えを待つ間に計算機が眠っていたら、状態より先に、止まっていた間を残す。
+        self.store.collector_beat(now).await?;
         match step {
+            // 聞く番の物が無いだけでは、また送れるようになったとは言えない。
+            Step::Idle if self.failures > 0 => {}
             Step::Moved | Step::Idle => self.store.collector_resumed(now).await?,
             Step::Wait(pause) if pause.is_short(now) => {}
             Step::Wait(pause) => self.store.collector_held(pause, now).await?,
@@ -222,7 +223,7 @@ impl Collector {
             since,
             review,
             page: 1,
-            seen: Vec::new(),
+            seen: Seen::default(),
             first: if review {
                 FirstPage::default()
             } else {
@@ -271,16 +272,18 @@ impl Collector {
                 .await
                 .map_err(Error::Store);
         }
-        // 読めない run も、一覧には載っている。番号で聞いても読めないので、見た物に入れる。
-        let unreadable = page.unreadable.iter().filter_map(|run| run.id);
-        let ids = runs.iter().map(|run| run.id).chain(unreadable);
+        let seen = Seen {
+            runs: runs.iter().map(|run| run.id).collect(),
+            unreadable: page.unreadable.iter().filter_map(|run| run.id).collect(),
+        };
         if walk.page == 1 {
             walk.first = FirstPage {
                 etag: new_etag,
-                runs: ids.clone().collect(),
+                runs: seen.clone(),
             };
         }
-        walk.seen.extend(ids);
+        walk.seen.runs.extend(seen.runs);
+        walk.seen.unreadable.extend(seen.unreadable);
         let last = count < PER_PAGE || runs.iter().any(|run| run.created_at < walk.since);
         let attempts: Vec<Attempt> = runs
             .into_iter()
@@ -427,9 +430,16 @@ impl Collector {
                 return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
             }
             // token を取れなかった。聞いていた物のせいではない。
-            Error::Rejected { ref path, .. } if path.starts_with(APP_ITSELF) => {
+            Error::Rejected {
+                status, ref path, ..
+            } if path.starts_with(APP_ITSELF) => {
                 self.client = None;
-                return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
+                let reason = if status.is_server_error() {
+                    Reason::GithubFailing
+                } else {
+                    Reason::Unauthorized
+                };
+                return Ok(Step::Wait(self.hold(now, &e, reason)));
             }
             Error::Rejected { status, .. } => match status.as_u16() {
                 401 => {

@@ -4,7 +4,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct GetCollectorStateOutput {
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub state: ::std::string::String,
     /// この状態になった時刻。1 度も起きていなければ無い。
     pub since: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -20,7 +20,7 @@ pub struct GetCollectorStateOutput {
     pub repos: ::std::vec::Vec<crate::types::RepoListing>,
 }
 impl GetCollectorStateOutput {
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub fn state(&self) -> &str {
         use std::ops::Deref;
         self.state.deref()
@@ -74,18 +74,18 @@ pub struct GetCollectorStateOutputBuilder {
     pub(crate) repos: ::std::option::Option<::std::vec::Vec<crate::types::RepoListing>>,
 }
 impl GetCollectorStateOutputBuilder {
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     /// This field is required.
     pub fn state(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.state = ::std::option::Option::Some(input.into());
         self
     }
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub fn set_state(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.state = input;
         self
     }
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub fn get_state(&self) -> &::std::option::Option<::std::string::String> {
         &self.state
     }

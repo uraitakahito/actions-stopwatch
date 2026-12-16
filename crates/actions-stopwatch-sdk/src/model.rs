@@ -1049,7 +1049,7 @@ impl RepoListing {
     ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
 )]
 pub struct CollectorEvent {
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub state: ::std::string::String,
     /// この状態になった時刻。1 度も起きていなければ無い。
     pub since: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -1061,7 +1061,7 @@ pub struct CollectorEvent {
     pub resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl CollectorEvent {
-    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     pub fn state(&self) -> &str {
         use std::ops::Deref;
         self.state.deref()
@@ -2380,7 +2380,7 @@ pub mod collector_event {
         pub(crate) resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     }
     impl Builder {
-        /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+        /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
         pub fn state(mut self, input: ::std::string::String) -> Self {
             self.state = Some(input);
             self

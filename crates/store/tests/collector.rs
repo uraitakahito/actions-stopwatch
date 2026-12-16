@@ -94,3 +94,21 @@ async fn a_collector_that_vanished_is_stopped_from_its_last_beat() {
     ];
     assert_eq!(events(&store).await, expected);
 }
+
+#[tokio::test]
+async fn a_wait_kept_after_another_collector_stopped_starts_again_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("a.db")).await.unwrap();
+    store.collector_started(NOW).await.unwrap();
+    // 入れ替えで、前の収集が後から「止まった」と残した。
+    store.collector_signalled(NOW + MINUTE).await.unwrap();
+    let held = pause(NOW + 5 * MINUTE, Reason::RetryAfter);
+    store.collector_held(held, NOW + 2 * MINUTE).await.unwrap();
+    let expected = [
+        (Duration::ZERO, State::Running, None),
+        (MINUTE, State::Stopped, Some(Reason::Signal)),
+        (2 * MINUTE, State::Running, None),
+        (2 * MINUTE, State::Waiting, Some(Reason::RetryAfter)),
+    ];
+    assert_eq!(events(&store).await, expected);
+}

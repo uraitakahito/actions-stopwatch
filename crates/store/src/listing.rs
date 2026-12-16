@@ -16,6 +16,14 @@ const PAST: Duration = Duration::days(1);
 /// これより前に動きの止まった試みは、窓に余りがある時に聞く。
 const RECENT: Duration = Duration::hours(1);
 
+/// 一覧に載っていた run の番号。
+#[derive(Clone, Debug, Default)]
+pub struct Seen {
+    pub runs: Vec<u64>,
+    /// 読めない形だった物。今の様子は分からないが、番号で聞いても読めないので、聞き直さない。
+    pub unreadable: Vec<u64>,
+}
+
 /// 一覧を聞く番の来た repo。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DueList {
@@ -106,14 +114,14 @@ impl Store {
         Ok(())
     }
 
-    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は見た run。
+    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は載っていた run。
     ///
     /// 聞いている間に repo が外されたか、足し直されていれば、何もしない（足し直された物は、初めから聞く）。
     /// 終わっていないのに一覧に出なかった run は、番号で聞く物に足す（後から来た run に押し出された物）。
     pub async fn listed(
         &self,
         due: &DueList,
-        seen: &[u64],
+        seen: &Seen,
         started: OffsetDateTime,
         next: OffsetDateTime,
     ) -> Result<(), Error> {
@@ -146,17 +154,18 @@ impl Store {
             .fetch_all(&mut *tx)
             .await?;
             for run in unfinished.into_iter().map(i64::cast_unsigned) {
-                if seen.contains(&run) {
-                    // 一覧が前と同じなら答えに中身が無く、`record` は呼ばれない。
+                if seen.runs.contains(&run) {
+                    // 一覧が前と同じなら答えに中身が無く、`record` は呼ばれない。一覧に載るのは最後の試みだけ。
                     sqlx::query(
                         "update attempts set seen_at = max(seen_at, ?2)
-                         where run_id = ?1 and ended_at is null",
+                         where run_id = ?1
+                           and number = (select max(number) from attempts where run_id = ?1)",
                     )
                     .bind(run.cast_signed())
                     .bind(seconds(started))
                     .execute(&mut *tx)
                     .await?;
-                } else {
+                } else if !seen.unreadable.contains(&run) {
                     enqueue(&mut tx, repo, Kind::Run, (run, 0, 0), false, started).await?;
                 }
             }

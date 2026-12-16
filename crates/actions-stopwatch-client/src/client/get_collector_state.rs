@@ -4,7 +4,7 @@ impl super::Client {
     ///
     /// - The fluent builder takes no input, just [`send`](crate::operation::get_collector_state::builders::GetCollectorStateFluentBuilder::send) it.
     /// - On success, responds with [`GetCollectorStateOutput`](crate::operation::get_collector_state::GetCollectorStateOutput) with field(s):
-    ///   - [`state(String)`](crate::operation::get_collector_state::GetCollectorStateOutput::state): `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    ///   - [`state(String)`](crate::operation::get_collector_state::GetCollectorStateOutput::state): `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     ///   - [`since(Option<DateTime>)`](crate::operation::get_collector_state::GetCollectorStateOutput::since): この状態になった時刻。1 度も起きていなければ無い。
     ///   - [`reason(Option<String>)`](crate::operation::get_collector_state::GetCollectorStateOutput::reason): 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
     ///   - [`window_seconds(Option<i64>)`](crate::operation::get_collector_state::GetCollectorStateOutput::window_seconds): `call_limit` で、いっぱいになった窓の長さ（秒）。

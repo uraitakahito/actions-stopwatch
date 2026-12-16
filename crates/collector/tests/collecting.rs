@@ -2,6 +2,8 @@
 
 #[path = "../../github/tests/fake/mod.rs"]
 mod fake;
+#[path = "../../github/tests/fake/key.rs"]
+mod fake_key;
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -44,6 +46,8 @@ struct Hub {
     cut: Option<&'static str>,
     /// この run とその job は、状態が空で読めない。
     odd: Option<u64>,
+    /// 次の 1 回は、答えを待つ間に計算機がこれだけ眠る。
+    asleep: Option<Duration>,
 }
 
 impl Hub {
@@ -180,16 +184,26 @@ impl World {
             retry_after: None,
             cut: None,
             odd: None,
+            asleep: None,
         }));
         let answering = hub.clone();
-        let fake = Fake::answering(move |request| answering.lock().unwrap().answer(request)).await;
+        let now = Arc::new(Mutex::new(START));
+        let clock = now.clone();
+        let fake = Fake::answering(move |request| {
+            let mut hub = answering.lock().unwrap();
+            if let Some(asleep) = hub.asleep.take() {
+                *clock.lock().unwrap() += asleep;
+            }
+            hub.answer(request)
+        })
+        .await;
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("a.db")).await.unwrap();
         store.add_repo(&hello(), START).await.unwrap();
         Self {
             hub,
             fake,
-            now: Arc::new(Mutex::new(START)),
+            now,
             dir,
             store,
         }
@@ -216,9 +230,13 @@ impl World {
 
     /// 起きたばかりの収集。
     fn collector(&self) -> Collector {
+        self.collector_as(Credentials::Token(Secret::new("ghs_x")))
+    }
+
+    fn collector_as(&self, credentials: Credentials) -> Collector {
         let config = Config {
             db: self.dir.path().join("a.db"),
-            credentials: Credentials::Token(Secret::new("ghs_x")),
+            credentials,
             windows: WINDOWS,
             interval: 2 * MINUTE,
             github: self.fake.base.clone(),
@@ -536,13 +554,16 @@ async fn waits_while_github_is_out_of_reach() {
     );
     drop(closed);
     let mut collector = world.collector();
-    world.drive(&mut collector, 30 * MINUTE).await;
+    world.drive(&mut collector, 4 * Duration::HOUR).await;
     assert!(world.store.attempts(1).await.unwrap().is_empty());
     let standing = world.store.collector(world.now()).await.unwrap().unwrap();
     assert_eq!(standing.event.reason, Some(Reason::GithubFailing));
+    // 聞く番を待つ間も、送れるようになったとは言わない。
+    let failing = (State::Waiting, Some(Reason::GithubFailing));
+    assert_eq!(world.states().await, [(State::Running, None), failing]);
 
     world.fake.base = real;
-    world.drive(&mut world.collector(), 15 * MINUTE).await;
+    world.drive(&mut world.collector(), Duration::HOUR).await;
     assert_eq!(world.kept(1).await, [(1, PASSED)]);
 }
 
@@ -592,5 +613,40 @@ async fn does_not_go_over_the_windows() {
             let count = sent.iter().filter(|t| *t >= at && **t < until).count();
             assert!(count <= window.calls, "{window:?}: {count}");
         }
+    }
+}
+
+#[tokio::test]
+async fn sleeping_while_it_waits_for_an_answer_is_kept_in_order() {
+    let world = World::new().await;
+    let mut collector = world.collector();
+    world.drive(&mut collector, MINUTE).await;
+    world.set(START + 2 * MINUTE);
+    world.hub().asleep = Some(Duration::HOUR);
+    world.hub().retry_after = Some(1800);
+    let step = collector.step().await.unwrap();
+    assert!(matches!(step, Step::Wait(_)), "{step:?}");
+
+    let lost = (State::Stopped, Some(Reason::HeartbeatLost));
+    let running = (State::Running, None);
+    let held = (State::Waiting, Some(Reason::RetryAfter));
+    assert_eq!(world.states().await, [running, lost, running, held]);
+    let events = world.store.collector_events(None, 10).await.unwrap();
+    assert!(events.is_sorted_by(|newer, older| newer.event.at >= older.event.at));
+}
+
+#[tokio::test]
+async fn a_token_github_could_not_give_is_not_a_sign_in_that_failed() {
+    let world = World::new().await;
+    let key_file = world.dir.path().join("app.pem");
+    let pem = fake_key::pem(&["2048"]).await;
+    tokio::fs::write(&key_file, pem).await.unwrap();
+    for (status, reason) in [(503, Reason::GithubFailing), (404, Reason::Unauthorized)] {
+        world.hub().broken = Some(("/app/", status));
+        let key_file = key_file.clone();
+        let mut collector = world.collector_as(Credentials::App { id: 42, key_file });
+        world.drive(&mut collector, MINUTE).await;
+        let last = world.states().await.pop();
+        assert_eq!(last, Some((State::Waiting, Some(reason))), "{status}");
     }
 }

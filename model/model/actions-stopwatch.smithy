@@ -591,6 +591,7 @@ operation ListCollectorEvents {
 @mixin
 structure CollectorStanding {
     /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
     @required
     state: String
 

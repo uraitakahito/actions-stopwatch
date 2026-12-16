@@ -49,7 +49,16 @@ impl Store {
                     .execute(&mut *tx)
                     .await?;
             }
-            last => push(&mut tx, state_of(last), Input::Held, event).await?,
+            last => {
+                let mut state = state_of(last);
+                // 入れ替えで、前の収集が後から「止まった」と残した。
+                if state == State::Stopped {
+                    let running = Event::new(now, State::Running, None);
+                    push(&mut tx, state, Input::Started, running).await?;
+                    state = State::Running;
+                }
+                push(&mut tx, state, Input::Held, event).await?;
+            }
         }
         tx.commit().await?;
         Ok(())
