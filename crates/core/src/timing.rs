@@ -8,6 +8,7 @@
 //!   動いたかどうかは時刻ではなく状態（[`Job::phase`]）で見る。
 //! - 落ちた job だけを流し直すと、通っていた job が新しい試みに引き継がれて並ぶ。引き継がれた job は、
 //!   `created_at` が新しく、`started_at` と `completed_at` は前の試みのまま。
+//! - 動いている途中で job が取り消されると、その時の step は `in_progress`・終わりの時刻なしのまま残る。
 
 use time::{Duration, OffsetDateTime};
 
@@ -85,14 +86,14 @@ pub struct Step {
 }
 
 impl Step {
-    /// 動いていた区間。終わっていない step は `now` まで。始まっていない step と飛ばした step は `None`。
-    pub fn running(&self, now: OffsetDateTime) -> Option<Span> {
+    /// 動いていた区間。終わっていない step は `until` まで。始まっていない step と飛ばした step は `None`。
+    fn running(&self, until: OffsetDateTime) -> Option<Span> {
         if self.conclusion == Some(Conclusion::Skipped) {
             return None;
         }
         match self.status {
             Status::Completed => Some(Span::new(self.started_at?, self.completed_at?)),
-            Status::InProgress => Some(Span::new(self.started_at?, now)),
+            Status::InProgress => Some(Span::new(self.started_at?, until)),
             Status::Queued | Status::Held => None,
         }
     }
@@ -105,7 +106,7 @@ pub enum Phase {
     CarriedOver,
     /// `if` や、前の job の落ちで飛ばされた。数えない。
     Skipped,
-    /// runner より前で止まっている。runner を待っているのではないので数えない。
+    /// runner より前で止まっているか、止まったまま終わった。runner を待っているのではないので数えない。
     Held,
     /// runner を待っている。
     WaitingForRunner,
@@ -142,15 +143,24 @@ impl Job {
             {
                 Phase::NeverStarted
             }
+            // 承認を断られた job など。動いていないので、実行に数えない。
+            Status::Completed if self.steps.is_empty() => Phase::Held,
             Status::Completed => Phase::Finished,
         }
     }
 
-    /// 前の試みから引き継がれた job は、始まりが、作られた時刻より前になる。初めの試みには引き継ぐ元が無い。
+    /// 前の試みから引き継がれた job は、この試みで作られた時には、もう終わっている。初めの試みには引き継ぐ元が無い。
+    ///
+    /// 始まりで見分けないのは、動いた job の始まりが、作られた時刻の 1 秒前に書かれることがあるため。
     fn is_carried_over(&self) -> bool {
         self.attempt > 1
             && self.status == Status::Completed
-            && self.started_at.is_some_and(|s| s < self.created_at)
+            && self.completed_at.is_some_and(|c| c <= self.created_at)
+    }
+
+    /// この job の step が動いていた区間。job が終わっていれば、終わりの時刻の無い step も job の終わりで閉じる。
+    pub fn step_running(&self, step: &Step, now: OffsetDateTime) -> Option<Span> {
+        step.running(self.completed_at.unwrap_or(now))
     }
 
     /// 待ちと実行に分ける。終わっていない job は `now` まで。
@@ -298,7 +308,39 @@ mod tests {
     fn job_cancelled_while_running_is_split_like_any_other() {
         let mut j = job(Status::Completed, Some(Conclusion::Cancelled));
         j.completed_at = Some(at(60));
-        assert_eq!(j.timing(at(1000)).phase, Phase::Finished);
+        // 取り消しの時に動いていた step は、終わらないまま残る。
+        j.steps.push(Step {
+            status: Status::InProgress,
+            conclusion: None,
+            started_at: Some(at(12)),
+            completed_at: None,
+            ..step()
+        });
+        for now in [at(1000), at(100_000)] {
+            let t = j.timing(now);
+            assert_eq!(t.phase, Phase::Finished);
+            assert_eq!(t.running, Some(span(10, 60)));
+            assert_eq!(j.step_running(&j.steps[1], now), Some(span(12, 60)));
+        }
+    }
+
+    #[test]
+    fn job_that_ended_without_a_step_did_not_run() {
+        let mut j = job(Status::Completed, Some(Conclusion::Failure));
+        j.completed_at = Some(at(900));
+        j.steps.clear();
+        let t = j.timing(at(1000));
+        assert_eq!(t.phase, Phase::Held);
+        assert_eq!((t.waiting, t.running), (None, None));
+    }
+
+    #[test]
+    fn rerun_job_that_started_a_second_early_is_not_carried_over() {
+        let mut j = job(Status::Completed, Some(Conclusion::Success));
+        j.attempt = 2;
+        j.started_at = Some(at(-1));
+        j.completed_at = Some(at(60));
+        assert_eq!(j.timing(at(1000)).running, Some(span(-1, 60)));
     }
 
     #[test]

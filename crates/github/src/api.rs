@@ -24,7 +24,7 @@ pub struct Run {
     pub status: Status,
     pub conclusion: Option<Conclusion>,
     pub html_url: String,
-    /// run が作られた時刻。
+    /// 一覧では run が作られた時刻、`/attempts/{n}` ではその試みが作られた時刻。聞く口で意味が変わる。
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     /// この試みの始まり。流し直した試みの時間は、ここから測る。

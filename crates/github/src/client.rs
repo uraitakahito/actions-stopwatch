@@ -162,9 +162,11 @@ impl Client {
             return Err(Error::Rejected {
                 status: parts.status,
                 path: path.to_owned(),
-                rate_limited_until: (header("x-ratelimit-remaining") == Some(0))
-                    .then(|| header("x-ratelimit-reset"))
-                    .flatten(),
+                rate_limited_until: rate_limited_until(
+                    parts.status,
+                    header("x-ratelimit-remaining"),
+                    header("x-ratelimit-reset"),
+                ),
             });
         }
         serde_json::from_slice(&body).map_err(|source| Error::Malformed {
@@ -172,6 +174,19 @@ impl Client {
             source,
         })
     }
+}
+
+/// 回数を使い切って断られた時だけ、戻る時刻を返す。最後の 1 回が 404 だった時も残りは 0 なので、断りの番号も見る。
+fn rate_limited_until(
+    status: StatusCode,
+    remaining: Option<i64>,
+    reset: Option<i64>,
+) -> Option<i64> {
+    let refused = matches!(
+        status,
+        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+    );
+    (refused && remaining == Some(0)).then_some(reset).flatten()
 }
 
 /// hyper の誤りは、訳（名前を引けない・証明書が合わない など）を内側の誤りに持つ。
@@ -184,4 +199,18 @@ fn with_causes(error: &dyn std::error::Error) -> String {
         source = e.source();
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_refusal_with_nothing_left_is_a_rate_limit() {
+        let at = |status, remaining| rate_limited_until(status, Some(remaining), Some(1000));
+        assert_eq!(at(StatusCode::FORBIDDEN, 0), Some(1000));
+        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, 0), Some(1000));
+        assert_eq!(at(StatusCode::FORBIDDEN, 1), None);
+        assert_eq!(at(StatusCode::NOT_FOUND, 0), None);
+    }
 }

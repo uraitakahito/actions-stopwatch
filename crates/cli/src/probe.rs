@@ -70,8 +70,9 @@ fn render_attempt(
         start = clock(run.run_started_at, offset),
         waiting = minutes(total(&sum.waiting)),
         running = minutes(total(&sum.running)),
-        event = run.event,
-        branch = run.head_branch.as_deref().unwrap_or("-"),
+        workflow = printable(workflow),
+        event = printable(&run.event),
+        branch = printable(run.head_branch.as_deref().unwrap_or("-")),
     );
     for job in jobs {
         let t = job.timing(now);
@@ -80,7 +81,7 @@ fn render_attempt(
             "  待ち {}  実行 {}  {}{}",
             column(t.waiting),
             column(t.running),
-            job.name,
+            printable(&job.name),
             note(t.phase),
         );
         if with_steps && t.running.is_some() {
@@ -88,8 +89,8 @@ fn render_attempt(
                 let _ = writeln!(
                     out,
                     "                    {}  {}",
-                    column(step.running(now)),
-                    step.name
+                    column(job.step_running(step, now)),
+                    printable(&step.name)
                 );
             }
         }
@@ -127,6 +128,11 @@ fn column(span: Option<Span>) -> String {
     format!("{text:>7}")
 }
 
+/// GitHub から来た名を端末に出す前に、制御の字を別の字にする（どの公開の repo も測れるので、名に何が入っているか分からない）。
+fn printable(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
 /// `分:秒`。1 時間を越えても分のまま（`75:03`）。
 fn minutes(d: Duration) -> String {
     let seconds = d.whole_seconds();
@@ -152,6 +158,12 @@ mod tests {
     struct Recorded {
         run: Run,
         jobs: JobPage,
+    }
+
+    #[test]
+    fn names_cannot_move_the_cursor() {
+        assert_eq!(printable("test (日本)"), "test (日本)");
+        assert_eq!(printable("a\u{1b}[2Jb\n"), "a\u{fffd}[2Jb\u{fffd}");
     }
 
     #[test]
