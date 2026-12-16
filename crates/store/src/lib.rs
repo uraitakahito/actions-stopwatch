@@ -39,6 +39,8 @@ pub struct Store {
 
 #[derive(Debug)]
 pub enum Error {
+    /// DB の path が空の字。SQLite は、空の path を接続ごとに別の、閉じると消える DB として開く。
+    EmptyPath,
     Db(sqlx::Error),
     Migrate(MigrateError),
 }
@@ -46,6 +48,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::EmptyPath => write!(f, "DB の path が空"),
             Self::Db(e) => write!(f, "DB を読み書きできない: {e}"),
             Self::Migrate(e) => write!(f, "DB の表を新しくできない: {e}"),
         }
@@ -70,6 +73,9 @@ impl Error {
 impl Store {
     /// DB を開く。file が無ければ作り、表が古ければ新しくする。
     pub async fn open(path: &Path) -> Result<Self, Error> {
+        if path.as_os_str().is_empty() {
+            return Err(Error::EmptyPath);
+        }
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)

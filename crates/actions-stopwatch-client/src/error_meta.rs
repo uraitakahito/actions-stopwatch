@@ -13,6 +13,8 @@ pub enum Error {
     PayloadTooLarge(crate::types::error::PayloadTooLarge),
     /// 混んでいる・時間がかかりすぎた。少し待って送り直す。
     Unavailable(crate::types::error::Unavailable),
+    /// A standard error for input validation failures. This should be thrown by services when a member of the input structure falls outside of the modeled or documented constraints.
+    ValidationError(crate::types::error::ValidationError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
     #[deprecated(
         note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
@@ -32,6 +34,7 @@ impl ::std::fmt::Display for Error {
             Error::NotFound(inner) => inner.fmt(f),
             Error::PayloadTooLarge(inner) => inner.fmt(f),
             Error::Unavailable(inner) => inner.fmt(f),
+            Error::ValidationError(inner) => inner.fmt(f),
             Error::Unhandled(_) => {
                 if let ::std::option::Option::Some(code) =
                     ::aws_smithy_types::error::metadata::ProvideErrorMetadata::code(self)
@@ -60,6 +63,7 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for Error {
             Self::NotFound(inner) => inner.meta(),
             Self::PayloadTooLarge(inner) => inner.meta(),
             Self::Unavailable(inner) => inner.meta(),
+            Self::ValidationError(inner) => inner.meta(),
             Self::Unhandled(inner) => &inner.meta,
         }
     }
@@ -143,6 +147,9 @@ impl From<crate::operation::get_run::GetRunError> for Error {
     fn from(err: crate::operation::get_run::GetRunError) -> Self {
         match err {
             crate::operation::get_run::GetRunError::NotFound(inner) => Error::NotFound(inner),
+            crate::operation::get_run::GetRunError::ValidationError(inner) => {
+                Error::ValidationError(inner)
+            }
             crate::operation::get_run::GetRunError::Forbidden(inner) => Error::Forbidden(inner),
             crate::operation::get_run::GetRunError::PayloadTooLarge(inner) => {
                 Error::PayloadTooLarge(inner)
@@ -234,6 +241,9 @@ impl From<crate::operation::list_runs::ListRunsError> for Error {
     fn from(err: crate::operation::list_runs::ListRunsError) -> Self {
         match err {
             crate::operation::list_runs::ListRunsError::NotFound(inner) => Error::NotFound(inner),
+            crate::operation::list_runs::ListRunsError::ValidationError(inner) => {
+                Error::ValidationError(inner)
+            }
             crate::operation::list_runs::ListRunsError::Forbidden(inner) => Error::Forbidden(inner),
             crate::operation::list_runs::ListRunsError::PayloadTooLarge(inner) => {
                 Error::PayloadTooLarge(inner)
@@ -280,6 +290,9 @@ impl From<crate::operation::list_run_timelines::ListRunTimelinesError> for Error
         match err {
             crate::operation::list_run_timelines::ListRunTimelinesError::NotFound(inner) => {
                 Error::NotFound(inner)
+            }
+            crate::operation::list_run_timelines::ListRunTimelinesError::ValidationError(inner) => {
+                Error::ValidationError(inner)
             }
             crate::operation::list_run_timelines::ListRunTimelinesError::Forbidden(inner) => {
                 Error::Forbidden(inner)
@@ -329,6 +342,9 @@ where
 impl From<crate::operation::put_repo::PutRepoError> for Error {
     fn from(err: crate::operation::put_repo::PutRepoError) -> Self {
         match err {
+            crate::operation::put_repo::PutRepoError::ValidationError(inner) => {
+                Error::ValidationError(inner)
+            }
             crate::operation::put_repo::PutRepoError::Forbidden(inner) => Error::Forbidden(inner),
             crate::operation::put_repo::PutRepoError::PayloadTooLarge(inner) => {
                 Error::PayloadTooLarge(inner)
@@ -376,6 +392,9 @@ impl From<crate::operation::remove_repo::RemoveRepoError> for Error {
             crate::operation::remove_repo::RemoveRepoError::NotFound(inner) => {
                 Error::NotFound(inner)
             }
+            crate::operation::remove_repo::RemoveRepoError::ValidationError(inner) => {
+                Error::ValidationError(inner)
+            }
             crate::operation::remove_repo::RemoveRepoError::Forbidden(inner) => {
                 Error::Forbidden(inner)
             }
@@ -402,6 +421,7 @@ impl ::std::error::Error for Error {
             Error::NotFound(inner) => inner.source(),
             Error::PayloadTooLarge(inner) => inner.source(),
             Error::Unavailable(inner) => inner.source(),
+            Error::ValidationError(inner) => inner.source(),
             Error::Unhandled(inner) => ::std::option::Option::Some(&*inner.source),
         }
     }

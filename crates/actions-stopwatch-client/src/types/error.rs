@@ -7,6 +7,8 @@ pub use crate::types::error::_internal_error::InternalError;
 
 pub use crate::types::error::_unavailable::Unavailable;
 
+pub use crate::types::error::_validation_exception::ValidationError;
+
 pub use crate::types::error::_not_found::NotFound;
 
 mod _forbidden;
@@ -18,6 +20,8 @@ mod _not_found;
 mod _payload_too_large;
 
 mod _unavailable;
+
+mod _validation_exception;
 
 /// Builders
 pub mod builders;

@@ -222,6 +222,26 @@ async fn what_is_still_going_has_no_end() {
     );
 }
 
+/// 手元の時計が GitHub より遅れていると、終わった job の終わりが今より後になる。
+#[tokio::test]
+async fn a_finished_job_is_closed_even_when_the_clock_is_behind() {
+    let app = App::start().await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap() + Duration::minutes(10);
+    let unfinished = Attempt {
+        status: Status::InProgress,
+        conclusion: None,
+        ..attempt(9, 1, start)
+    };
+    app.save(&unfinished, &[job(1, &unfinished)]).await;
+    let body = app.get("/api/runs/9").await;
+    let run = &body["attempts"][0];
+    assert!(run["endedAt"].is_null());
+    assert!(run["running"][0]["end"].is_string(), "{run}");
+    let job = &run["jobs"][0];
+    assert!(job["running"]["end"].is_string(), "{job}");
+    assert!(job["steps"][0]["running"]["end"].is_string(), "{job}");
+}
+
 #[tokio::test]
 async fn a_period_returns_the_runs_that_cross_its_edges() {
     let app = App::start().await;

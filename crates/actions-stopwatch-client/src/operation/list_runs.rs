@@ -355,6 +355,8 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
 pub enum ListRunsError {
     /// 名指した物が無い。
     NotFound(crate::types::error::NotFound),
+    /// A standard error for input validation failures. This should be thrown by services when a member of the input structure falls outside of the modeled or documented constraints.
+    ValidationError(crate::types::error::ValidationError),
     /// 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
     Forbidden(crate::types::error::Forbidden),
     /// 本文が上限より大きい。どの操作の前でも効く。
@@ -403,6 +405,9 @@ impl ListRunsError {
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::NotFound(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::ValidationError(e) => {
+                ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e)
+            }
             Self::Forbidden(e) => {
                 ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e)
             }
@@ -421,6 +426,10 @@ impl ListRunsError {
     /// Returns `true` if the error kind is `ListRunsError::NotFound`.
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::NotFound(_))
+    }
+    /// Returns `true` if the error kind is `ListRunsError::ValidationError`.
+    pub fn is_validation_error(&self) -> bool {
+        matches!(self, Self::ValidationError(_))
     }
     /// Returns `true` if the error kind is `ListRunsError::Forbidden`.
     pub fn is_forbidden(&self) -> bool {
@@ -443,6 +452,7 @@ impl ::std::error::Error for ListRunsError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
             Self::NotFound(_inner) => ::std::option::Option::Some(_inner),
+            Self::ValidationError(_inner) => ::std::option::Option::Some(_inner),
             Self::Forbidden(_inner) => ::std::option::Option::Some(_inner),
             Self::PayloadTooLarge(_inner) => ::std::option::Option::Some(_inner),
             Self::InternalError(_inner) => ::std::option::Option::Some(_inner),
@@ -455,6 +465,7 @@ impl ::std::fmt::Display for ListRunsError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
             Self::NotFound(_inner) => _inner.fmt(f),
+            Self::ValidationError(_inner) => _inner.fmt(f),
             Self::Forbidden(_inner) => _inner.fmt(f),
             Self::PayloadTooLarge(_inner) => _inner.fmt(f),
             Self::InternalError(_inner) => _inner.fmt(f),
@@ -486,6 +497,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ListRunsError
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::NotFound(_inner) => {
+                ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            }
+            Self::ValidationError(_inner) => {
                 ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             }
             Self::Forbidden(_inner) => {

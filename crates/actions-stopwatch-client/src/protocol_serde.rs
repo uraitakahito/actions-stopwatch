@@ -64,6 +64,8 @@ pub(crate) mod shape_payload_too_large;
 
 pub(crate) mod shape_unavailable;
 
+pub(crate) mod shape_validation_exception;
+
 pub(crate) mod shape_repo;
 
 pub(crate) mod shape_repo_list;
@@ -74,11 +76,15 @@ pub(crate) mod shape_run_detail_list;
 
 pub(crate) mod shape_run_timeline_list;
 
+pub(crate) mod shape_validation_exception_field_list;
+
 pub(crate) mod shape_run_attempt;
 
 pub(crate) mod shape_run_detail;
 
 pub(crate) mod shape_run_timeline;
+
+pub(crate) mod shape_validation_exception_field;
 
 pub(crate) mod shape_job_list;
 

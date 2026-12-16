@@ -6,7 +6,7 @@ use actions_stopwatch_core::pace::{Limit, Reply};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
-use actions_stopwatch_store::{Kept, Place, Repo, Store};
+use actions_stopwatch_store::{Error, Kept, Place, Repo, Store};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -388,4 +388,11 @@ async fn lists_can_be_limited_to_one_repo() {
             .unwrap();
         assert_eq!((latest.len(), overlapping.len()), (found, found));
     }
+}
+
+/// SQLite は、空の path を接続ごとに別の、閉じると消える DB として開く。
+#[tokio::test]
+async fn an_empty_path_is_refused() {
+    let opened = Store::open(Path::new("")).await;
+    assert!(matches!(opened, Err(Error::EmptyPath)));
 }

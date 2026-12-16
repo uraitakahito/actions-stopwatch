@@ -33,7 +33,7 @@ pub struct RunTimeline {
     pub url: ::std::string::String,
     /// 時刻（RFC 3339）。GitHub の時刻は秒まで。
     pub started_at: ::aws_smithy_types::DateTime,
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub waiting: ::std::vec::Vec<crate::types::Span>,
@@ -99,7 +99,7 @@ impl RunTimeline {
     pub fn started_at(&self) -> &::aws_smithy_types::DateTime {
         &self.started_at
     }
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
@@ -339,12 +339,12 @@ impl RunTimelineBuilder {
     pub fn get_started_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.started_at
     }
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub fn ended_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
         self.ended_at = ::std::option::Option::Some(input);
         self
     }
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub fn set_ended_at(
         mut self,
         input: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -352,7 +352,7 @@ impl RunTimelineBuilder {
         self.ended_at = input;
         self
     }
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub fn get_ended_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.ended_at
     }

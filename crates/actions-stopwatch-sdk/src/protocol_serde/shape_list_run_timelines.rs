@@ -123,6 +123,30 @@ pub fn ser_list_run_timelines_http_error(
                     .status(404)
                     .body(::aws_smithy_http_server::body::to_boxed(payload))?
             }
+            crate::error::ListRunTimelinesError::ValidationException(output) => {
+                let payload = crate::protocol_serde::shape_validation_exception::ser_validation_exception_error(output)?;
+                #[allow(unused_mut)]
+                let mut builder = ::http_1x::Response::builder();
+                builder = ::aws_smithy_http::header::set_response_header_if_absent(
+                    builder,
+                    ::http_1x::header::CONTENT_TYPE,
+                    "application/json",
+                );
+                builder = ::aws_smithy_http::header::set_response_header_if_absent(
+                    builder,
+                    ::http_1x::header::HeaderName::from_static("x-amzn-errortype"),
+                    "ValidationException",
+                );
+                let content_length = payload.len();
+                builder = ::aws_smithy_http::header::set_response_header_if_absent(
+                    builder,
+                    ::http_1x::header::CONTENT_LENGTH,
+                    content_length,
+                );
+                builder
+                    .status(400)
+                    .body(::aws_smithy_http_server::body::to_boxed(payload))?
+            }
             crate::error::ListRunTimelinesError::Forbidden(output) => {
                 let payload = crate::protocol_serde::shape_forbidden::ser_forbidden_error(output)?;
                 #[allow(unused_mut)]
@@ -222,30 +246,6 @@ pub fn ser_list_run_timelines_http_error(
                 );
                 builder
                     .status(503)
-                    .body(::aws_smithy_http_server::body::to_boxed(payload))?
-            }
-            crate::error::ListRunTimelinesError::ValidationException(output) => {
-                let payload = crate::protocol_serde::shape_validation_exception::ser_validation_exception_error(output)?;
-                #[allow(unused_mut)]
-                let mut builder = ::http_1x::Response::builder();
-                builder = ::aws_smithy_http::header::set_response_header_if_absent(
-                    builder,
-                    ::http_1x::header::CONTENT_TYPE,
-                    "application/json",
-                );
-                builder = ::aws_smithy_http::header::set_response_header_if_absent(
-                    builder,
-                    ::http_1x::header::HeaderName::from_static("x-amzn-errortype"),
-                    "ValidationException",
-                );
-                let content_length = payload.len();
-                builder = ::aws_smithy_http::header::set_response_header_if_absent(
-                    builder,
-                    ::http_1x::header::CONTENT_LENGTH,
-                    content_length,
-                );
-                builder
-                    .status(400)
                     .body(::aws_smithy_http_server::body::to_boxed(payload))?
             }
         }

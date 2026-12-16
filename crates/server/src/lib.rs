@@ -24,6 +24,7 @@ use tracing::Level;
 use crate::generated::Generated;
 
 /// 1 つの要求にかけてよい長さ。過ぎれば 503 `Unavailable` で返す。
+/// repo を消すのも、この中で終える（試み 3 万・step 96 万行で 1 秒ほど）。終わらなければ、消しは元に戻る。
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 本文の上限。本文のある操作は無いので小さい。超えれば 413 `PayloadTooLarge` で返す。

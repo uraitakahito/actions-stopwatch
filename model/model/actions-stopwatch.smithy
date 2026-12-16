@@ -5,6 +5,7 @@ $version: "2"
 namespace dev.actionsstopwatch
 
 use aws.protocols#restJson1
+use smithy.framework#ValidationException
 use smithy.test#httpRequestTests
 use smithy.test#httpResponseTests
 
@@ -170,6 +171,10 @@ operation PutRepo {
         @required
         repo: Repo
     }
+
+    errors: [
+        ValidationException
+    ]
 }
 
 /// 記録のある repo をみな、名の順に。
@@ -200,6 +205,7 @@ operation RemoveRepo {
 
     errors: [
         NotFound
+        ValidationException
     ]
 }
 
@@ -244,6 +250,7 @@ operation ListRuns {
 
     errors: [
         NotFound
+        ValidationException
     ]
 }
 
@@ -264,6 +271,7 @@ operation GetRun {
 
     errors: [
         NotFound
+        ValidationException
     ]
 }
 
@@ -360,6 +368,7 @@ operation ListRunTimelines {
 
     errors: [
         NotFound
+        ValidationException
     ]
 }
 
@@ -407,7 +416,7 @@ structure AttemptFields {
     @required
     startedAt: DateTime
 
-    /// 最後の job の終わり。終わっていなければ無い。
+    /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     endedAt: DateTime
 }
 

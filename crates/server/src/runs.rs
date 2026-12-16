@@ -1,5 +1,5 @@
 //! 残した run を返す操作。
-use actions_stopwatch_core::timing::{AttemptTiming, Conclusion, Job, Phase, Span};
+use actions_stopwatch_core::timing::{AttemptTiming, Conclusion, Job, Phase, Span, Status};
 use actions_stopwatch_sdk::error::{GetRunError, ListRunTimelinesError, ListRunsError};
 use actions_stopwatch_sdk::input::{GetRunInput, ListRunTimelinesInput, ListRunsInput};
 use actions_stopwatch_sdk::model;
@@ -130,6 +130,14 @@ impl Clock {
         }
     }
 
+    /// 終わった job（か step）の区間なら、時計が GitHub より遅れていても、終わりの時刻で閉じる。
+    fn when(self, status: Status) -> Self {
+        Self {
+            going: self.going && status != Status::Completed,
+            ..self
+        }
+    }
+
     fn span(self, span: Span) -> model::Span {
         let going = self.going && span.end() >= self.until;
         model::Span {
@@ -165,6 +173,12 @@ fn summary(kept: Kept) -> model::RunAttempt {
 fn timeline(kept: Kept, now: OffsetDateTime) -> model::RunTimeline {
     let clock = Clock::of(&kept, now);
     let timing = AttemptTiming::of(&kept.jobs, clock.until);
+    // job がみな終わっていれば、試みの終わりがまだ届いていなくても、続いている区間は無い。
+    let clock = if kept.jobs.iter().all(|j| j.status == Status::Completed) {
+        clock.when(Status::Completed)
+    } else {
+        clock
+    };
     let attempt = summary(kept);
     model::RunTimeline {
         repo: attempt.repo,
@@ -210,6 +224,7 @@ fn detail(kept: Kept, now: OffsetDateTime) -> model::RunDetail {
 }
 
 fn job(job: &Job, clock: Clock) -> model::Job {
+    let clock = clock.when(job.status);
     let timing = job.timing(clock.until);
     let carried_over = timing.phase == Phase::CarriedOver;
     let steps = job
@@ -224,7 +239,7 @@ fn job(job: &Job, clock: Clock) -> model::Job {
             running: job
                 .step_running(step, clock.until)
                 .filter(|_| !carried_over)
-                .map(|span| clock.span(span)),
+                .map(|span| clock.when(step.status).span(span)),
         })
         .collect();
     model::Job {

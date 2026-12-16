@@ -47,6 +47,24 @@ pub fn de_list_run_timelines_http_error(
             };
             tmp
         }),
+        "ValidationException" => {
+            crate::operation::list_run_timelines::ListRunTimelinesError::ValidationError({
+                #[allow(unused_mut)]
+                let mut tmp = {
+                    #[allow(unused_mut)]
+                    let mut output =
+                        crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_exception::de_validation_exception_json_err(_response_body, output).map_err(crate::operation::list_run_timelines::ListRunTimelinesError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_exception_correct_errors(output)
+                        .build()
+                        .map_err(
+                            crate::operation::list_run_timelines::ListRunTimelinesError::unhandled,
+                        )?
+                };
+                tmp
+            })
+        }
         "Forbidden" => crate::operation::list_run_timelines::ListRunTimelinesError::Forbidden({
             #[allow(unused_mut)]
             let mut tmp = {

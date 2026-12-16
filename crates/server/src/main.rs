@@ -36,7 +36,10 @@ async fn main() -> ExitCode {
 
 /// 起きて、止める合図まで受け続ける。
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::var_os(DB).ok_or_else(|| format!("{DB} に DB の path を渡す"))?;
+    // 空の字は、渡していないのと同じに扱う（渡す側の変数が空だった時に、こうなる）。
+    let path = std::env::var_os(DB)
+        .filter(|path| !path.is_empty())
+        .ok_or_else(|| format!("{DB} に DB の path を渡す"))?;
     let listen = std::env::var(LISTEN).unwrap_or_else(|_| "127.0.0.1:8809".to_owned());
     // DB を開いている間に届いた合図も取りこぼさないよう、受け口を先に作る。
     let mut term = signal(SignalKind::terminate())?;
