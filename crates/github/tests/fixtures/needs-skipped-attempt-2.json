@@ -5,6 +5,9 @@
   "run_number": 28,
   "event": "push",
   "head_branch": "v4.0.3",
+  "head_commit": {
+   "message": "Merge pull request #127 from uraitakahito/claude/release-4.0.3"
+  },
   "status": "completed",
   "conclusion": "failure",
   "html_url": "https://github.com/uraitakahito/pagetray/actions/runs/49782045407",

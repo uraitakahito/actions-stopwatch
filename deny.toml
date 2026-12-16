@@ -9,6 +9,8 @@ allow = [
   "MIT",
   "Apache-2.0",
   "Unicode-3.0",
+  # sqlx の中の foldhash。著作権の表示を消さなければ、MIT の物と配れる。
+  "Zlib",
   # TLS の部品（ring・rustls-webpki・untrusted）と、その中の subtle。どちらも、著作権の表示と license の文を添えれば MIT の物と配れる。
   "ISC",
   "BSD-3-Clause",

@@ -3,20 +3,18 @@
 use std::fmt::Write;
 
 use actions_stopwatch_core::repo::RepoName;
-use actions_stopwatch_core::timing::{self, AttemptTiming, Phase, Span, total};
-use actions_stopwatch_github::api::{Conclusion, Run, Status};
+use actions_stopwatch_core::run::Attempt;
+use actions_stopwatch_core::timing::{AttemptTiming, Conclusion, Job, Phase, Span, Status, total};
 use actions_stopwatch_github::client::{Client, Error};
+use actions_stopwatch_store::{self as store, Store};
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
-/// 測った試み 1 つ。
-pub struct Attempt {
-    pub run: Run,
-    pub jobs: Vec<timing::Job>,
-}
+/// 測った試み 1 つと、その job。
+pub type Measured = (Attempt, Vec<Job>);
 
 /// 直近の run を `limit` 本。流し直した run は、前の試みもみな聞く。
-pub async fn fetch(client: &Client, repo: &RepoName, limit: u8) -> Result<Vec<Attempt>, Error> {
+pub async fn fetch(client: &Client, repo: &RepoName, limit: u8) -> Result<Vec<Measured>, Error> {
     let mut attempts = Vec::new();
     for latest in client.recent_runs(repo, limit).await? {
         let id = latest.id;
@@ -26,17 +24,27 @@ pub async fn fetch(client: &Client, repo: &RepoName, limit: u8) -> Result<Vec<At
         }
         for run in std::iter::once(latest).chain(earlier.into_iter().rev()) {
             let jobs = client.jobs(repo, id, run.run_attempt).await?;
-            attempts.push(Attempt {
-                run,
-                jobs: jobs.into_iter().map(Into::into).collect(),
-            });
+            attempts.push((run.into(), jobs.into_iter().map(Into::into).collect()));
         }
     }
     Ok(attempts)
 }
 
+/// 測った試みを DB に残し、DB を閉じる。
+pub async fn save(
+    store: Store,
+    repo: &RepoName,
+    attempts: &[Measured],
+) -> Result<(), store::Error> {
+    for (attempt, jobs) in attempts {
+        store.save(repo, attempt, jobs).await?;
+    }
+    store.close().await;
+    Ok(())
+}
+
 pub fn render(
-    attempts: &[Attempt],
+    attempts: &[Measured],
     with_steps: bool,
     now: OffsetDateTime,
     offset: UtcOffset,
@@ -53,26 +61,30 @@ pub fn render(
 
 fn render_attempt(
     out: &mut String,
-    Attempt { run, jobs }: &Attempt,
+    (attempt, jobs): &Measured,
     with_steps: bool,
     now: OffsetDateTime,
     offset: UtcOffset,
 ) {
     let sum = AttemptTiming::of(jobs, now);
-    let workflow = run.path.rsplit('/').next().unwrap_or(&run.path);
+    let workflow = attempt
+        .workflow
+        .rsplit('/')
+        .next()
+        .unwrap_or(&attempt.workflow);
     // String への write! は落ちない。
     let _ = writeln!(
         out,
         "{workflow} #{number} 試み {attempt}  {state}  {start} から  待ち {waiting}  実行 {running}  （{event}・{branch}）",
-        number = run.run_number,
-        attempt = run.run_attempt,
-        state = run_state(run),
-        start = clock(run.run_started_at, offset),
+        number = attempt.run_number,
+        attempt = attempt.number,
+        state = run_state(attempt),
+        start = clock(attempt.started_at, offset),
         waiting = minutes(total(&sum.waiting)),
         running = minutes(total(&sum.running)),
         workflow = printable(workflow),
-        event = printable(&run.event),
-        branch = printable(run.head_branch.as_deref().unwrap_or("-")),
+        event = printable(&attempt.event),
+        branch = printable(attempt.branch.as_deref().unwrap_or("-")),
     );
     for job in jobs {
         let t = job.timing(now);
@@ -95,11 +107,11 @@ fn render_attempt(
             }
         }
     }
-    let _ = writeln!(out, "  {}/attempts/{}\n", run.html_url, run.run_attempt);
+    let _ = writeln!(out, "  {}/attempts/{}\n", attempt.url, attempt.number);
 }
 
-fn run_state(run: &Run) -> &'static str {
-    match (run.status, run.conclusion) {
+fn run_state(attempt: &Attempt) -> &'static str {
+    match (attempt.status, attempt.conclusion) {
         (Status::Queued, _) => "待っている",
         (Status::InProgress, _) => "動いている",
         (Status::Completed, Some(Conclusion::Success)) => "通った",
@@ -150,7 +162,7 @@ pub fn clock(at: OffsetDateTime, offset: UtcOffset) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actions_stopwatch_github::api::JobPage;
+    use actions_stopwatch_github::api::{JobPage, Run};
     use serde::Deserialize;
     use time::macros::{datetime, offset};
 
@@ -172,10 +184,7 @@ mod tests {
             "../../github/tests/fixtures/runner-lost-attempt-3.json"
         ))
         .unwrap();
-        let attempt = Attempt {
-            run,
-            jobs: jobs.jobs.into_iter().map(Into::into).collect(),
-        };
+        let attempt = (run.into(), jobs.jobs.into_iter().map(Into::into).collect());
         let out = render(
             &[attempt],
             false,

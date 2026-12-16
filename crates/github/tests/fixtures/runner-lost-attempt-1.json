@@ -5,6 +5,9 @@
   "run_number": 34,
   "event": "pull_request",
   "head_branch": "t-2gjz/session-names",
+  "head_commit": {
+   "message": "t-2gjz: castlist の定義を v4.1.0 に上げ、送り手の問い合わせを ResolveSessions にする"
+  },
   "status": "completed",
   "conclusion": "failure",
   "html_url": "https://github.com/uraitakahito/artifact-shelf/actions/runs/48615767290",

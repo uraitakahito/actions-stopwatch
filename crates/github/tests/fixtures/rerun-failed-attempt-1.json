@@ -5,6 +5,9 @@
   "run_number": 373,
   "event": "pull_request",
   "head_branch": "t-ekc9/overview",
+  "head_commit": {
+   "message": "docs: 概要から、要る castlist の版と使う欄の段落を外す（t-ekc9）"
+  },
   "status": "completed",
   "conclusion": "failure",
   "html_url": "https://github.com/uraitakahito/hexascope/actions/runs/48951670952",

@@ -18,12 +18,15 @@
 
 push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書く。CI の job には、どれも `timeout-minutes` を付ける。
 
+main には、CI の `test`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
+
 ## crate
 
 | crate | 中身 |
 |---|---|
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行 |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
 
 計算の試験は、GitHub が実際に返した応答（`crates/github/tests/fixtures/`）でも確かめる。

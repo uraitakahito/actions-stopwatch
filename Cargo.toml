@@ -1,7 +1,7 @@
 # GitHub Actions の run と job の時刻を読み、runner を待った時間と動いていた時間に分けて残すサービス（actions-stopwatch）。
-# 純粋な計算は crates/core、GitHub に聞く部品は crates/github、CLI は crates/cli（docs/src/development.md の「crate」）。
+# 純粋な計算は crates/core、GitHub に聞く部品は crates/github、残す DB は crates/store、CLI は crates/cli（docs/src/development.md の「crate」）。
 [workspace]
-members = ["crates/core", "crates/github", "crates/cli"]
+members = ["crates/core", "crates/github", "crates/store", "crates/cli"]
 resolver = "3"
 
 [workspace.package]

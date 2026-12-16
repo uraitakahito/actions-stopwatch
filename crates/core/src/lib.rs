@@ -1,7 +1,9 @@
 //! actions-stopwatch の純粋な計算。DB も network も持たず、渡された値だけから答えを出す。
 //!
 //! - [`timing`] — job の時刻を、runner を待った時間と動いていた時間に分ける
+//! - [`run`] — run の試みと、その終わりの時刻
 //! - [`repo`] — 測る repo の名の読み
 
 pub mod repo;
+pub mod run;
 pub mod timing;
