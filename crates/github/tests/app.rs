@@ -27,12 +27,28 @@ async fn ask(client: &mut Client) -> Result<(), Error> {
     client.recent_runs(&repo, 1).await.map(|_| ())
 }
 
-fn will_give_token(fake: &Fake, token: &str, expires: &str) {
+/// 進められる時計と、それを見て間を置く client。
+async fn paced(fake: &Fake, dir: &tempfile::TempDir) -> (Arc<Mutex<OffsetDateTime>>, Client) {
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    let time = Arc::new(Mutex::new(START));
+    let clock = {
+        let time = time.clone();
+        Arc::new(move || *time.lock().unwrap())
+    };
+    let client = Client::at(&fake.base).paced(store, clock);
+    (time, client.authenticated(app().await))
+}
+
+fn will_give_token(fake: &Fake, name: &str, expires: &str) {
     fake.will(Reply::new(200, r#"[{"id":5}]"#));
-    fake.will(Reply::new(
+    fake.will(token(name, expires));
+}
+
+fn token(name: &str, expires: &str) -> Reply {
+    Reply::new(
         201,
-        format!(r#"{{"token":"{token}","expires_at":"{expires}"}}"#),
-    ));
+        format!(r#"{{"token":"{name}","expires_at":"{expires}"}}"#),
+    )
 }
 
 /// 届いた要求の（method と path, 名乗り）。
@@ -50,16 +66,8 @@ fn heard(fake: &Fake) -> Vec<(String, String)> {
 #[tokio::test]
 async fn one_token_is_used_until_shortly_before_it_expires() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(&dir.path().join("db")).await.unwrap();
-    let time = Arc::new(Mutex::new(START));
-    let clock = {
-        let time = time.clone();
-        Arc::new(move || *time.lock().unwrap())
-    };
     let fake = Fake::start().await;
-    let mut client = Client::at(&fake.base)
-        .paced(store, clock)
-        .authenticated(app().await);
+    let (time, mut client) = paced(&fake, &dir).await;
 
     will_give_token(&fake, "first", "2026-12-17T01:00:00Z");
     fake.will(Reply::new(200, NO_RUNS));
@@ -76,10 +84,81 @@ async fn one_token_is_used_until_shortly_before_it_expires() {
     assert_eq!(first[3].1, "Bearer first");
 
     *time.lock().unwrap() = START + Duration::minutes(55);
-    will_give_token(&fake, "second", "2026-12-17T01:55:00Z");
+    fake.will(token("second", "2026-12-17T01:55:00Z"));
     fake.will(Reply::new(200, NO_RUNS));
     ask(&mut client).await.unwrap();
-    assert_eq!(heard(&fake)[6].1, "Bearer second");
+    // 入っている所は、聞き直さない。
+    assert_eq!(heard(&fake)[4].0, "POST /app/installations/5/access_tokens");
+    assert_eq!(heard(&fake)[5].1, "Bearer second");
+}
+
+#[tokio::test]
+async fn getting_a_token_goes_on_from_where_it_stopped() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
+    fake.will(Reply::new(500, "{}"));
+    ask(&mut client).await.unwrap_err();
+    // App を入れ直して、番号が変わった。
+    fake.will(Reply::new(404, "{}"));
+    ask(&mut client).await.unwrap_err();
+    fake.will(Reply::new(200, r#"[{"id":6}]"#));
+    fake.will(token("token", "2099-01-01T00:00:00Z"));
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    let asked: Vec<_> = heard(&fake).into_iter().map(|(what, _)| what).collect();
+    assert_eq!(
+        asked[..5],
+        [
+            "GET /app/installations?per_page=1",
+            "POST /app/installations/5/access_tokens",
+            "POST /app/installations/5/access_tokens",
+            "GET /app/installations?per_page=1",
+            "POST /app/installations/6/access_tokens",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn only_what_is_left_for_measuring_makes_it_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start().await;
+    let (_, mut client) = paced(&fake, &dir).await;
+    let reset = (START + Duration::hours(1)).unix_timestamp();
+    let little = |reply: Reply| {
+        reply
+            .header("x-ratelimit-remaining", 59)
+            .header("x-ratelimit-reset", reset)
+    };
+    // 認証を断った答えと、App 自身への答えの残りでは、止まらない。
+    fake.will(little(Reply::new(200, r#"[{"id":5}]"#)));
+    fake.will(little(token("revoked", "2099-01-01T00:00:00Z")));
+    fake.will(little(Reply::new(401, "{}")));
+    assert!(matches!(
+        ask(&mut client).await,
+        Err(Error::Rejected { .. })
+    ));
+    fake.will(little(token("fresh", "2099-01-01T00:00:00Z")));
+    fake.will(little(Reply::new(200, NO_RUNS)));
+    ask(&mut client).await.unwrap();
+    assert_eq!(heard(&fake).last().unwrap().1, "Bearer fresh");
+    // 測った答えの残りでは、止まる。
+    assert!(matches!(ask(&mut client).await, Err(Error::Waiting(_))));
+}
+
+#[tokio::test]
+async fn nothing_is_sent_in_the_clear_to_another_host() {
+    let fake = Fake::start().await;
+    let port = fake.base.rsplit_once(':').unwrap().1;
+    for base in [
+        format!("http://localhost:{port}"),
+        format!("http://127.0.0.1:1@localhost:{port}"),
+    ] {
+        let auth = Auth::Token(Secret::new("fixed"));
+        let mut client = Client::at(&base).authenticated(auth);
+        assert!(matches!(ask(&mut client).await, Err(Error::Transport(_))));
+    }
+    assert!(fake.heard().is_empty());
 }
 
 #[tokio::test]
@@ -92,7 +171,7 @@ async fn a_revoked_token_is_replaced_at_the_next_request() {
         ask(&mut client).await,
         Err(Error::Rejected { .. })
     ));
-    will_give_token(&fake, "fresh", "2099-01-01T00:00:00Z");
+    fake.will(token("fresh", "2099-01-01T00:00:00Z"));
     fake.will(Reply::new(200, NO_RUNS));
     ask(&mut client).await.unwrap();
     assert_eq!(heard(&fake).last().unwrap().1, "Bearer fresh");
@@ -121,7 +200,7 @@ async fn keys_and_tokens_never_become_text() {
     let auth = app().await;
     assert_eq!(
         format!("{auth:?}"),
-        "App(App { id: 42, key: （秘密鍵）, token: None })"
+        "App(App { id: 42, key: （秘密鍵）, installation: None, token: None })"
     );
     let fixed = Auth::Token(Secret::new("ghs_himitsu\n"));
     assert_eq!(format!("{fixed:?}"), "Token(（秘密）)");
@@ -139,12 +218,14 @@ async fn keys_and_tokens_never_become_text() {
         r#"{"token":"ghs_himitsu","expires_at":"x"}"#,
     ));
     errors.push(ask(&mut client).await);
-    will_give_token(&fake, "ghs_himitsu", "2099-01-01T00:00:00Z");
+    fake.will(Reply::new(201, r#""ghs_himitsu""#));
+    errors.push(ask(&mut client).await);
+    fake.will(token("ghs_himitsu", "2099-01-01T00:00:00Z"));
     for status in [401, 403, 500] {
         fake.will(Reply::new(status, "ghs_himitsu"));
         errors.push(ask(&mut client).await);
         if status == 401 {
-            will_give_token(&fake, "ghs_himitsu", "2099-01-01T00:00:00Z");
+            fake.will(token("ghs_himitsu", "2099-01-01T00:00:00Z"));
         }
     }
     for error in errors {

@@ -20,7 +20,7 @@ App を入れた repo: 1
   ○ octo/hello
 ```
 
-名指した repo に App が入っていなければ `×` を出し、失敗で終わります。鍵と token は表示しません。
+名指した repo に App が入っていなければ `×` を出し、失敗で終わります。Actions と Metadata の読み取りのほかの権限が付いていても、失敗で終わります。鍵と token は表示しません。
 
 **測る repo を後から足す時は、先に App にも足します**（App の設定の「Install App」→ 歯車 → Repository access）。足し忘れると、その repo は `×` になり、測れません。
 

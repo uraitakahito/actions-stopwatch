@@ -56,6 +56,8 @@ pub enum Auth {
 pub struct App {
     id: u64,
     key: AppKey,
+    /// 入っている所の番号。
+    installation: Option<u64>,
     token: Option<InstallationToken>,
 }
 
@@ -75,8 +77,17 @@ impl App {
         Self {
             id,
             key,
+            installation: None,
             token: None,
         }
+    }
+
+    pub(crate) fn installation(&self) -> Option<u64> {
+        self.installation
+    }
+
+    pub(crate) fn installed(&mut self, id: Option<u64>) {
+        self.installation = id;
     }
 
     /// まだ使える installation token。無ければ取り直す。

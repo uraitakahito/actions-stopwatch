@@ -52,7 +52,14 @@ struct AppArgs {
     #[arg(long, env = "ACTIONS_STOPWATCH_APP_ID")]
     app_id: u64,
     /// GitHub App の秘密鍵（GitHub が落とす .pem）の file
-    #[arg(long, value_name = "FILE", env = "ACTIONS_STOPWATCH_APP_KEY_FILE")]
+    // 間違えて鍵の中身を渡されても、clap に出させない（環境変数の値も、`-` で始まる「知らない引数」も）。
+    #[arg(
+        long,
+        value_name = "FILE",
+        env = "ACTIONS_STOPWATCH_APP_KEY_FILE",
+        hide_env_values = true,
+        allow_hyphen_values = true
+    )]
     app_key_file: PathBuf,
 }
 
@@ -202,6 +209,10 @@ mod tests {
 
         let out = check_app(&fake, &key_file).await;
         assert!(out.error.unwrap().contains("鍵の file を読めない"));
+        // path の代わりに、鍵の中身を渡した。
+        let pasted = Path::new("-----BEGIN RSA PRIVATE KEY-----\nhimitsu\n");
+        let error = check_app(&fake, pasted).await.error.unwrap();
+        assert!(error.contains("path を渡す") && !error.contains("himitsu"));
         tokio::fs::write(&key_file, "himitsu").await.unwrap();
         let error = check_app(&fake, &key_file).await.error.unwrap();
         assert!(error.contains("秘密鍵（RSA の PEM）として読めない") && !error.contains("himitsu"));
@@ -216,7 +227,7 @@ mod tests {
         fake.will(Reply::new(200, r#"[{"id":5}]"#));
         fake.will(Reply::new(
             201,
-            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read"}}"#,
+            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
         ));
         fake.will(Reply::new(
             200,
@@ -227,9 +238,16 @@ mod tests {
             r#"{"total_count":1,"repositories":[{"full_name":"octo/hello"}]}"#,
         ));
         let out = check_app(&fake, &key_file).await;
-        assert_eq!(out.error.unwrap(), "App が入っていない repo: octo/other");
+        assert_eq!(
+            out.error.unwrap(),
+            "App に要らない権限: contents:write\nApp が入っていない repo: octo/other"
+        );
         assert!(out.shown.contains("4990 / 5000"), "{}", out.shown);
-        assert!(out.shown.contains("権限: actions:read\n"), "{}", out.shown);
+        assert!(
+            out.shown.contains("権限: actions:read contents:write\n"),
+            "{}",
+            out.shown
+        );
         assert!(out.shown.ends_with("  ○ octo/Hello\n  × octo/other\n"));
         assert!(!out.shown.contains("himitsu"));
     }

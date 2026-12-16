@@ -11,7 +11,7 @@ use actions_stopwatch_store::{self as store, Store};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Bytes;
 use hyper::header::HeaderValue;
-use hyper::{HeaderMap, Method, Request, StatusCode, header};
+use hyper::{HeaderMap, Method, Request, StatusCode, Uri, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client as HyperClient;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -56,6 +56,8 @@ pub enum Error {
         path: String,
         source: serde_json::Error,
     },
+    /// token の応答が、知っている形でない。元の誤りは応答の字を含みうるので、持たない。
+    MalformedToken,
 }
 
 impl fmt::Display for Error {
@@ -81,6 +83,7 @@ impl fmt::Display for Error {
             Self::Malformed { path, source } => {
                 write!(f, "GitHub の応答を読めない: {path}: {source}")
             }
+            Self::MalformedToken => write!(f, "GitHub の token の応答を読めない"),
         }
     }
 }
@@ -110,6 +113,16 @@ pub enum Answer<T> {
     },
 }
 
+/// 要求 1 つの名乗り。
+#[derive(Clone, Copy)]
+enum Caller<'a> {
+    Anonymous,
+    /// token を持つ物として（App の installation token も）。
+    Token(&'a Secret),
+    /// App 自身として（JWT）。token を取る時だけ。
+    App(&'a Secret),
+}
+
 /// 今の時刻。試験では、進められる時計を渡す。
 pub type Clock = Arc<dyn Fn() -> OffsetDateTime + Send + Sync>;
 
@@ -137,7 +150,7 @@ impl Client {
     /// （同じ機械の中）にだけ許す。
     pub fn at(base: &str) -> Self {
         let connector = HttpsConnectorBuilder::new().with_webpki_roots();
-        let connector = if base.starts_with("http://127.0.0.1:") {
+        let connector = if is_this_machine(base) {
             connector.https_or_http()
         } else {
             connector.https_only()
@@ -281,9 +294,8 @@ impl Client {
         let mut target = path.to_owned();
         let mut moves = 0;
         loop {
-            let (status, headers, body) = self
-                .send(Method::GET, &target, etag, bearer.as_ref())
-                .await?;
+            let caller = bearer.as_ref().map_or(Caller::Anonymous, Caller::Token);
+            let (status, headers, body) = self.send(Method::GET, &target, etag, caller).await?;
             if status == StatusCode::OK {
                 let value = read(path, &body)?;
                 let etag = text(&headers, header::ETAG.as_str()).map(str::to_owned);
@@ -313,24 +325,46 @@ impl Client {
                 None => app.jwt(now).map_err(Error::BadKey)?,
             },
         };
+        let id = self.installation(&jwt).await?;
+        let path = format!("/app/installations/{id}/access_tokens");
+        let (status, headers, body) = self
+            .send(Method::POST, &path, None, Caller::App(&jwt))
+            .await?;
+        let Auth::App(app) = &mut self.auth else {
+            return Ok(None);
+        };
+        if status == StatusCode::NOT_FOUND {
+            // App を入れ直すと、番号が変わる。
+            app.installed(None);
+        }
+        if status != StatusCode::CREATED {
+            return Err(refused(status, &path, &headers));
+        }
+        let token: InstallationToken =
+            serde_json::from_slice(&body).map_err(|_| Error::MalformedToken)?;
+        Ok(Some(app.keep(token)))
+    }
+
+    /// App の入っている所。1 度聞いたら覚えておく。毎回聞くと、窓が 1 回分ずつしか空かない時に、
+    /// これを聞くだけで使い切り、token を取る所まで進めない。
+    async fn installation(&mut self, jwt: &Secret) -> Result<u64, Error> {
+        if let Auth::App(app) = &self.auth
+            && let Some(id) = app.installation()
+        {
+            return Ok(id);
+        }
         // 自分の account にだけ入れる App なので、入っている所は 1 つ。
         let path = "/app/installations?per_page=1";
-        let (status, headers, body) = self.send(Method::GET, path, None, Some(&jwt)).await?;
+        let (status, headers, body) = self.send(Method::GET, path, None, Caller::App(jwt)).await?;
         if status != StatusCode::OK {
             return Err(refused(status, path, &headers));
         }
         let installations: Vec<Installation> = read(path, &body)?;
-        let Installation { id } = installations.first().ok_or(Error::NotInstalled)?;
-        let path = format!("/app/installations/{id}/access_tokens");
-        let (status, headers, body) = self.send(Method::POST, &path, None, Some(&jwt)).await?;
-        if status != StatusCode::CREATED {
-            return Err(refused(status, &path, &headers));
+        let Installation { id } = *installations.first().ok_or(Error::NotInstalled)?;
+        if let Auth::App(app) = &mut self.auth {
+            app.installed(Some(id));
         }
-        let token: InstallationToken = read(&path, &body)?;
-        Ok(match &mut self.auth {
-            Auth::App(app) => Some(app.keep(token)),
-            Auth::Anonymous | Auth::Token(_) => None,
-        })
+        Ok(id)
     }
 
     /// 移った先の path。同じ所（`base`）の中だけをたどる。
@@ -348,7 +382,7 @@ impl Client {
         method: Method,
         path: &str,
         etag: Option<&str>,
-        bearer: Option<&Secret>,
+        caller: Caller<'_>,
     ) -> Result<(StatusCode, HeaderMap, Bytes), Error> {
         let mut request = Request::builder()
             .method(method)
@@ -359,12 +393,8 @@ impl Client {
         if let Some(etag) = etag {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
-        if let Some(bearer) = bearer {
-            let value = HeaderValue::try_from(format!("Bearer {}", bearer.expose()));
-            let mut value =
-                value.map_err(|_| Error::Transport("token に、送れない字がある".to_owned()))?;
-            value.set_sensitive(true);
-            request = request.header(header::AUTHORIZATION, value);
+        if let Caller::Token(secret) | Caller::App(secret) = caller {
+            request = request.header(header::AUTHORIZATION, authorization(secret)?);
         }
         let request = request
             .body(Empty::new())
@@ -395,11 +425,17 @@ impl Client {
         }
         // 本文が途中で切れても、断られたことは番号と header で分かるので、先に待ちを残す。
         if let Some(store) = &self.pace {
-            let reply = reply(
+            let mut reply = reply(
                 parts.status,
                 &parts.headers,
                 body.as_deref().unwrap_or_default(),
             );
+            let other_budget =
+                matches!(caller, Caller::App(_)) || parts.status == StatusCode::UNAUTHORIZED;
+            if other_budget && !reply.over_limit {
+                // App 自身と、認証を断られた時の残りは、測るのに使う回数の残りではない。
+                reply.remaining = None;
+            }
             let hold = store.settle_call(&reply, (self.clock)()).await;
             // 断られていなければ答えは貰えているので、待つのは次に送る時から。
             if let Some(hold) = hold.map_err(Error::Store)?
@@ -410,6 +446,19 @@ impl Client {
         }
         Ok((parts.status, parts.headers, body?))
     }
+}
+
+/// 暗号なしで送ってよい、同じ機械の中か。字の頭だけでは、`http://127.0.0.1:1@…` のような別の host を見分けられない。
+fn is_this_machine(base: &str) -> bool {
+    base.parse::<Uri>()
+        .is_ok_and(|uri| uri.scheme_str() == Some("http") && uri.host() == Some("127.0.0.1"))
+}
+
+fn authorization(secret: &Secret) -> Result<HeaderValue, Error> {
+    let mut value = HeaderValue::try_from(format!("Bearer {}", secret.expose()))
+        .map_err(|_| Error::Transport("token に、送れない字がある".to_owned()))?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 fn read<T: DeserializeOwned>(path: &str, body: &[u8]) -> Result<T, Error> {
@@ -500,5 +549,11 @@ mod tests {
         assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, 0), Some(1000));
         assert_eq!(at(StatusCode::FORBIDDEN, 1), None);
         assert_eq!(at(StatusCode::NOT_FOUND, 0), None);
+    }
+
+    #[test]
+    fn the_authorization_header_is_hidden_from_debug() {
+        let value = authorization(&Secret::new("himitsu")).unwrap();
+        assert_eq!(format!("{value:?}"), "Sensitive");
     }
 }

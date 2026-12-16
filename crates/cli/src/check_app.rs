@@ -10,7 +10,10 @@ use time::UtcOffset;
 
 use crate::{AppArgs, Outcome, describe, probe};
 
-/// 入っているかを見る repo（`repos`）のうち 1 つでも入っていなければ、失敗で終わる。
+/// App に付ける権限。これより多ければ、失敗で終わる。
+const NEEDED: [&str; 2] = ["actions:read", "metadata:read"];
+
+/// 入っているかを見る repo（`repos`）のうち 1 つでも入っていないか、要らない権限が付いていれば、失敗で終わる。
 pub async fn run(args: &AppArgs, repos: &[RepoName], client: Client, offset: UtcOffset) -> Outcome {
     match ask(args, client, offset).await {
         Ok(answer) => answer.report(repos, offset),
@@ -29,11 +32,11 @@ struct Answer {
 }
 
 async fn ask(args: &AppArgs, client: Client, offset: UtcOffset) -> Result<Answer, String> {
-    let file = args.app_key_file.display();
-    let pem = tokio::fs::read(&args.app_key_file)
-        .await
-        .map_err(|e| format!("鍵の file を読めない: {file}: {e}"))?;
-    let key = AppKey::from_pem(&pem).map_err(|e| format!("{file}: {e}"))?;
+    // 渡された path は、誤りの文に出さない。path の代わりに、鍵の中身を渡す間違いがあるため。
+    let pem = tokio::fs::read(&args.app_key_file).await.map_err(|e| {
+        format!("鍵の file を読めない（鍵の中身ではなく、file の path を渡す）: {e}")
+    })?;
+    let key = AppKey::from_pem(&pem).map_err(|e| e.to_string())?;
     let mut client = client.authenticated(Auth::App(App::new(args.app_id, key)));
     let left = client
         .rate_limit()
@@ -79,10 +82,22 @@ impl Answer {
                 missing.push(repo);
             }
         }
+        let extra: Vec<&str> = self
+            .permissions
+            .iter()
+            .map(String::as_str)
+            .filter(|name| !NEEDED.contains(name))
+            .collect();
+        let mut errors = Vec::new();
+        if !extra.is_empty() {
+            errors.push(format!("App に要らない権限: {}", extra.join(" ")));
+        }
+        if !missing.is_empty() {
+            errors.push(format!("App が入っていない repo: {}", missing.join(" ")));
+        }
         Outcome {
             shown: out,
-            error: (!missing.is_empty())
-                .then(|| format!("App が入っていない repo: {}", missing.join(" "))),
+            error: (!errors.is_empty()).then(|| errors.join("\n")),
         }
     }
 }
