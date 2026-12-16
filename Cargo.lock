@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "actions-stopwatch-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "actions-stopwatch-server",
  "actions_stopwatch_client",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "actions-stopwatch-collector"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "actions_stopwatch_core",
  "actions_stopwatch_github",
@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "actions-stopwatch-launcher"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustix",
  "tempfile",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "actions-stopwatch-server"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "actions_stopwatch_core",
  "actions_stopwatch_sdk",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "actions_stopwatch_core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rust-fsm",
  "time",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "actions_stopwatch_github"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "actions_stopwatch_core",
  "actions_stopwatch_store",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "actions_stopwatch_store"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "actions_stopwatch_core",
  "sqlx",

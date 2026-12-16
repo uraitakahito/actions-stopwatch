@@ -29,13 +29,13 @@ server が受けるのは、`Host` が `127.0.0.1`・`localhost` の要求だけ
 
 ```sh
 container system dns list                    # domain box が出るか
-container image pull ghcr.io/uraitakahito/actions-stopwatch:v<version>
-container image inspect ghcr.io/uraitakahito/actions-stopwatch:v<version> | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
+container image pull ghcr.io/uraitakahito/actions-stopwatch:v0.1.0
+container image inspect ghcr.io/uraitakahito/actions-stopwatch:v0.1.0 | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
 container volume create actions-stopwatch-data-v1
 container run -d --name actions-stopwatch.box -p 127.0.0.1:8809:8809 \
   -v actions-stopwatch-data-v1:/data -v "<鍵の folder>:/keys:ro" \
   -e ACTIONS_STOPWATCH_APP_ID=<App ID> -e ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/<.pem の file の名> \
-  -m 512M -c 1 ghcr.io/uraitakahito/actions-stopwatch:v<version>
+  -m 512M -c 1 ghcr.io/uraitakahito/actions-stopwatch:v0.1.0
 ```
 
 - `container image list` に出る digest は、Apple Container が付ける別の値です。release の digest は、`container image inspect` の `variants` の中に出ます。

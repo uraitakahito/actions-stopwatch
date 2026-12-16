@@ -2,7 +2,7 @@
 
 image は public で、だれでも取って中を見られます。**出すのは release の workflow（`.github/workflows/release.yml`）だけ**で、手元から `push` しません（手元の build には、commit していない file と、自分の home の path が入りうるため）。CLI は image に入れず、release に file も付けません。
 
-1. `Cargo.toml` の `[workspace.package]` の `version` を上げ、`CHANGELOG.md` に `## <version>` の節を足す PR を merge する。`README.md`・[概要](index.md)・[動かす](run.md) に書いたバージョンも一緒に替える。
+1. `Cargo.toml` の `[workspace.package]` の `version` を上げ、`CHANGELOG.md` に `## <version>` の節を足す PR を merge する。`README.md`・[概要](index.md)・[動かす](run.md) に書いたバージョンも一緒に替える（忘れると、CI と push の前の確かめの `ci/check-docs-version.sh` が落ちる。`v<version>` のような置き字は見ない）。
 2. main のその commit に `git tag v<version>` を打ち、tag の commit が origin の main に在るのを確かめてから push する。
 3. job `check`（書き込みの権限が無い）が、tag と `Cargo.toml`・CHANGELOG.md が合うか（`ci/check-release-version.sh`）・tag が main の上にあるか・image の中身（下の「image に入る物」）・動くか（`ci/smoke-image.sh`）を見る。**1 つでも落ちれば、image は出ない。**
 4. job `push` が、確かめたその image を、作り直さずに `ghcr.io/uraitakahito/actions-stopwatch:v<version>` に置き、release に digest と中身の一覧を書く。同じ tag がもうあれば置かない。
@@ -20,7 +20,7 @@ image は public で、だれでも取って中を見られます。**出すの�
 
 GitHub Pages の環境 `github-pages` は、`main` と tag `v*` からの公開を許す設定にします。tag を続けて打つ時は、前の release が終わってから打ちます（本は終わりに出るので、後から終わった方が残ります）。
 
-tag に `-rc.` の付く物（`v<version>-rc.<n>`）は、GitHub の pre-release になります。作り方と確かめは同じです。移行を比べる元にはならないので、共有の環境を rc で起こしません。
+tag に `-rc.` の付く物（`v<version>-rc.<n>`）は、GitHub の pre-release になります。作り方と確かめは同じです。移行を比べる元にはならないので、共有の環境を rc で起こしません。文書のバージョンも、前に出したバージョンを指したままにします。
 
 出した移行の SQL（前の release の `crates/store/migrations/` の file）は替えません。当てた移行の checksum が DB に残っていて、替えると DB が開けなくなるためです。直す時は新しい移行を足します。CI と push の前の確かめの `ci/check-migrations.sh` が見ます。
 

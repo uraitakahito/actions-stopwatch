@@ -12,6 +12,8 @@
       { "name": "check-migrations", "run": ["ci/check-migrations.sh"] },
       { "name": "test-check-migrations", "run": ["ci/test-check-migrations.sh"] },
       { "name": "test-check-release-version", "run": ["ci/test-check-release-version.sh"] },
+      { "name": "check-docs-version", "run": ["ci/check-docs-version.sh"] },
+      { "name": "test-check-docs-version", "run": ["ci/test-check-docs-version.sh"] },
       { "name": "test-pull-image", "run": ["ci/test-pull-image.sh"] },
     ],
   },

@@ -21,13 +21,14 @@
 | 本 | `mdbook build docs` | push の前と CI |
 | 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
 | tag と版・CHANGELOG が合うか | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
+| 文書に書いた版が `Cargo.toml` の版と同じか | `ci/check-docs-version.sh`（試験は `ci/test-check-docs-version.sh`） | push の前と CI |
 | 元の image の取り直し | `ci/pull-image.sh <file>`（試験は `ci/test-pull-image.sh`） | CI と release |
 | image の中身と、動くか | `ci/check-image.sh <image>`・`ci/smoke-image.sh <image>`（docker の要る Linux だけ。中身は[release を出す](release.md#image-に入る物)） | CI（job は `image`）と release |
 | 弱点と license | `cargo deny --workspace check advisories licenses` | CI（PR ごとと週に 1 度） |
 
 push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書く。CI の job には、どれも `timeout-minutes` を付ける。
 
-main には、CI の `test`・`model`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
+main には、CI の `test`・`model`・`image`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
 
 job `advisories` の cargo-deny は、release の binary を版と checksum で固定して置く。Dependabot は上げないので、上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。
 

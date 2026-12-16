@@ -37,6 +37,8 @@ jobs:
       - run: ci/check-migrations.sh
       - run: ci/test-check-migrations.sh
       - run: ci/test-check-release-version.sh
+      - run: ci/check-docs-version.sh
+      - run: ci/test-check-docs-version.sh
       - run: ci/test-pull-image.sh
   model:
     if: github.event_name != 'schedule'
