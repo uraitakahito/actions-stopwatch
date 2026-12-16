@@ -1,0 +1,19 @@
+# build の中に入れる物を、名指した物だけにする（まずみな外し、要る物だけ通す）。
+# 足す時は、ci/image-contents.txt（出す image に入ってよい物）も見直す。
+*
+!.cargo
+!Cargo.toml
+# workspace の member（image に入れない CLI と呼ぶ側も、workspace を読むのに要る）。
+!crates
+!Cargo.lock
+!clippy.toml
+!rust-toolchain.toml
+# 許しの文（image の /licenses）を作る物。
+!about.toml
+!about.hbs
+!licenses
+!LICENSE
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.pem
