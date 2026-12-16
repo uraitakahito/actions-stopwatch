@@ -15,16 +15,16 @@ path = "src/main.rs"
 actions_stopwatch_core = { path = "../core" }
 actions_stopwatch_github = { path = "../github" }
 actions_stopwatch_store = { path = "../store" }
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", features = ["derive", "env"] }
 # local-offset: 時刻を、読む人の手元の時差で出す。
 time = { version = "0.3", features = ["formatting", "local-offset", "macros"] }
-tokio = { version = "1.54", features = ["rt", "net", "time"] }
+tokio = { version = "1.54", features = ["fs", "rt", "net", "time"] }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-tokio = { version = "1.54", features = ["io-util", "macros"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "process"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

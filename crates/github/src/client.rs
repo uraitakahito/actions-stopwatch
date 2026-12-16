@@ -1,6 +1,6 @@
-//! GitHub の API に HTTPS で聞く。今は認証無しで、公開の repo だけを読める。
+//! GitHub の API に HTTPS で聞く。
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +10,8 @@ use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_store::{self as store, Store};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Bytes;
-use hyper::{HeaderMap, Request, StatusCode, header};
+use hyper::header::HeaderValue;
+use hyper::{HeaderMap, Method, Request, StatusCode, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client as HyperClient;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -18,7 +19,8 @@ use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use time::OffsetDateTime;
 
-use crate::api::{Job, JobPage, Run, RunPage};
+use crate::api::{Installation, InstalledRepos, Job, JobPage, RateLimit, RateLimits, Run, RunPage};
+use crate::auth::{Auth, BadKey, InstallationToken, Secret};
 
 const BASE: &str = "https://api.github.com";
 /// 応答 1 つを待つ長さの上限（本文を読み終わるまで）。
@@ -38,6 +40,10 @@ pub enum Error {
     Waiting(Wait),
     /// 送った記録を読み書きできない。記録なしには送らない。
     Store(store::Error),
+    /// 署名に使えない鍵。
+    BadKey(BadKey),
+    /// App が、どこにも入っていない。
+    NotInstalled,
     /// GitHub が 200 でない答えを返した。
     Rejected {
         status: StatusCode,
@@ -59,15 +65,17 @@ impl fmt::Display for Error {
             Self::TimedOut => write!(f, "GitHub が {} 秒の内に答えない", TIMEOUT.as_secs()),
             Self::Waiting(wait) => write!(f, "GitHub に聞くのを {} まで待っている", wait.until),
             Self::Store(e) => write!(f, "GitHub に送った数を残せない: {e}"),
+            Self::BadKey(e) => e.fmt(f),
+            Self::NotInstalled => write!(f, "GitHub App が、まだどこにも install されていない"),
             Self::Rejected {
                 rate_limited_until: Some(_),
                 ..
-            } => write!(
-                f,
-                "GitHub に聞ける回数を使い切った（認証無しは 1 時間に 60 回）"
-            ),
+            } => write!(f, "GitHub に聞ける回数を使い切った"),
+            Self::Rejected { status, path, .. } if *status == StatusCode::UNAUTHORIZED => {
+                write!(f, "GitHub が認証を断った（App ID か鍵の誤り）: {path}")
+            }
             Self::Rejected { status, path, .. } if *status == StatusCode::NOT_FOUND => {
-                write!(f, "見つからない（名の誤りか、公開でない repo）: {path}")
+                write!(f, "見つからない（名の誤りか、読めない repo）: {path}")
             }
             Self::Rejected { status, path, .. } => write!(f, "GitHub が {status} を返した: {path}"),
             Self::Malformed { path, source } => {
@@ -109,7 +117,9 @@ pub type Clock = Arc<dyn Fn() -> OffsetDateTime + Send + Sync>;
 pub struct Client {
     http: HyperClient<HttpsConnector<HttpConnector>, Empty<Bytes>>,
     base: String,
-    pace: Option<(Store, Clock)>,
+    auth: Auth,
+    clock: Clock,
+    pace: Option<Store>,
 }
 
 impl Default for Client {
@@ -123,10 +133,11 @@ impl Client {
         Self::at(BASE)
     }
 
-    /// `base`（`https://…`、終わりに `/` を付けない）に聞く。暗号の無い `http://` は、試験の偽の GitHub のため。
+    /// `base`（`https://…`、終わりに `/` を付けない）に聞く。暗号の無い `http://` は、試験の偽の GitHub
+    /// （同じ機械の中）にだけ許す。
     pub fn at(base: &str) -> Self {
         let connector = HttpsConnectorBuilder::new().with_webpki_roots();
-        let connector = if base.starts_with("http://") {
+        let connector = if base.starts_with("http://127.0.0.1:") {
             connector.https_or_http()
         } else {
             connector.https_only()
@@ -135,6 +146,8 @@ impl Client {
             http: HyperClient::builder(TokioExecutor::new())
                 .build(connector.enable_http1().build()),
             base: base.to_owned(),
+            auth: Auth::Anonymous,
+            clock: Arc::new(OffsetDateTime::now_utc),
             pace: None,
         }
     }
@@ -142,8 +155,45 @@ impl Client {
     /// 送った数を `store` に残し、窓と GitHub の言う待ちを守る。待つ間は送らずに [`Error::Waiting`] を返す。
     pub fn paced(self, store: Store, clock: Clock) -> Self {
         Self {
-            pace: Some((store, clock)),
+            pace: Some(store),
+            clock,
             ..self
+        }
+    }
+
+    pub fn authenticated(self, auth: Auth) -> Self {
+        Self { auth, ..self }
+    }
+
+    /// 今の名乗りの、残りの回数。聞いても減らない。
+    pub async fn rate_limit(&mut self) -> Result<RateLimit, Error> {
+        let limits: RateLimits = self.get("/rate_limit").await?;
+        Ok(limits.resources.core)
+    }
+
+    /// App を入れた repo の名をみな（`owner/name`）。App として名乗っている時だけ聞ける。
+    pub async fn installed_repos(&mut self) -> Result<Vec<String>, Error> {
+        let mut names = Vec::new();
+        for page in 1.. {
+            let next: InstalledRepos = self
+                .get(&format!(
+                    "/installation/repositories?per_page={PER_PAGE}&page={page}"
+                ))
+                .await?;
+            let empty = next.repositories.is_empty();
+            names.extend(next.repositories.into_iter().map(|repo| repo.full_name));
+            if empty || names.len() >= next.total_count {
+                break;
+            }
+        }
+        Ok(names)
+    }
+
+    /// App に付いている権限（名と、`read` か `write`）。1 度も聞いていないか、App でなければ無い。
+    pub fn permissions(&self) -> Option<&BTreeMap<String, String>> {
+        match &self.auth {
+            Auth::App(app) => app.permissions(),
+            Auth::Anonymous | Auth::Token(_) => None,
         }
     }
 
@@ -227,15 +277,15 @@ impl Client {
         path: &str,
         etag: Option<&str>,
     ) -> Result<Answer<T>, Error> {
+        let bearer = self.bearer().await?;
         let mut target = path.to_owned();
         let mut moves = 0;
         loop {
-            let (status, headers, body) = self.send(&target, etag).await?;
+            let (status, headers, body) = self
+                .send(Method::GET, &target, etag, bearer.as_ref())
+                .await?;
             if status == StatusCode::OK {
-                let value = serde_json::from_slice(&body).map_err(|source| Error::Malformed {
-                    path: path.to_owned(),
-                    source,
-                })?;
+                let value = read(path, &body)?;
                 let etag = text(&headers, header::ETAG.as_str()).map(str::to_owned);
                 return Ok(Answer::New { value, etag });
             }
@@ -247,16 +297,40 @@ impl Client {
                     target = next;
                     moves += 1;
                 }
-                _ => {
-                    let until = rate_limited_until(
-                        status,
-                        number(&headers, "x-ratelimit-remaining"),
-                        number(&headers, "x-ratelimit-reset"),
-                    );
-                    return Err(rejected(status, path, until));
-                }
+                _ => return Err(refused(status, path, &headers)),
             }
         }
+    }
+
+    /// 要求に付ける token。App なら、切れる前に取り直す。
+    async fn bearer(&mut self) -> Result<Option<Secret>, Error> {
+        let now = (self.clock)();
+        let jwt = match &self.auth {
+            Auth::Anonymous => return Ok(None),
+            Auth::Token(token) => return Ok(Some(token.clone())),
+            Auth::App(app) => match app.token(now) {
+                Some(token) => return Ok(Some(token)),
+                None => app.jwt(now).map_err(Error::BadKey)?,
+            },
+        };
+        // 自分の account にだけ入れる App なので、入っている所は 1 つ。
+        let path = "/app/installations?per_page=1";
+        let (status, headers, body) = self.send(Method::GET, path, None, Some(&jwt)).await?;
+        if status != StatusCode::OK {
+            return Err(refused(status, path, &headers));
+        }
+        let installations: Vec<Installation> = read(path, &body)?;
+        let Installation { id } = installations.first().ok_or(Error::NotInstalled)?;
+        let path = format!("/app/installations/{id}/access_tokens");
+        let (status, headers, body) = self.send(Method::POST, &path, None, Some(&jwt)).await?;
+        if status != StatusCode::CREATED {
+            return Err(refused(status, &path, &headers));
+        }
+        let token: InstallationToken = read(&path, &body)?;
+        Ok(match &mut self.auth {
+            Auth::App(app) => Some(app.keep(token)),
+            Auth::Anonymous | Auth::Token(_) => None,
+        })
     }
 
     /// 移った先の path。同じ所（`base`）の中だけをたどる。
@@ -271,21 +345,35 @@ impl Client {
     /// 1 回だけ送る。窓が閉じていれば送らない。
     async fn send(
         &mut self,
+        method: Method,
         path: &str,
         etag: Option<&str>,
+        bearer: Option<&Secret>,
     ) -> Result<(StatusCode, HeaderMap, Bytes), Error> {
-        let mut request = Request::get(format!("{}{path}", self.base))
+        let mut request = Request::builder()
+            .method(method)
+            .uri(format!("{}{path}", self.base))
             .header(header::ACCEPT, "application/vnd.github+json")
             .header(header::USER_AGENT, "actions-stopwatch")
             .header("x-github-api-version", "2022-11-28");
         if let Some(etag) = etag {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
+        if let Some(bearer) = bearer {
+            let value = HeaderValue::try_from(format!("Bearer {}", bearer.expose()));
+            let mut value =
+                value.map_err(|_| Error::Transport("token に、送れない字がある".to_owned()))?;
+            value.set_sensitive(true);
+            request = request.header(header::AUTHORIZATION, value);
+        }
         let request = request
             .body(Empty::new())
             .map_err(|e| Error::Transport(e.to_string()))?;
-        if let Some((store, clock)) = &self.pace {
-            let admitted = store.admit_call(clock()).await.map_err(Error::Store)?;
+        if let Some(store) = &self.pace {
+            let admitted = store
+                .admit_call((self.clock)())
+                .await
+                .map_err(Error::Store)?;
             admitted.map_err(Error::Waiting)?;
         }
         let deadline = tokio::time::Instant::now() + TIMEOUT;
@@ -299,14 +387,20 @@ impl Client {
             .map_err(|_| Error::TimedOut)
             .and_then(|read| read.map_err(|e| Error::Transport(with_causes(e.as_ref()))))
             .map(|read| read.to_bytes());
+        if parts.status == StatusCode::UNAUTHORIZED
+            && let Auth::App(app) = &mut self.auth
+        {
+            // 取り消された token を使い続けない。次に聞く時に取り直す。
+            app.forget();
+        }
         // 本文が途中で切れても、断られたことは番号と header で分かるので、先に待ちを残す。
-        if let Some((store, clock)) = &self.pace {
+        if let Some(store) = &self.pace {
             let reply = reply(
                 parts.status,
                 &parts.headers,
                 body.as_deref().unwrap_or_default(),
             );
-            let hold = store.settle_call(&reply, clock()).await;
+            let hold = store.settle_call(&reply, (self.clock)()).await;
             // 断られていなければ答えは貰えているので、待つのは次に送る時から。
             if let Some(hold) = hold.map_err(Error::Store)?
                 && reply.over_limit
@@ -316,6 +410,22 @@ impl Client {
         }
         Ok((parts.status, parts.headers, body?))
     }
+}
+
+fn read<T: DeserializeOwned>(path: &str, body: &[u8]) -> Result<T, Error> {
+    serde_json::from_slice(body).map_err(|source| Error::Malformed {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn refused(status: StatusCode, path: &str, headers: &HeaderMap) -> Error {
+    let until = rate_limited_until(
+        status,
+        number(headers, "x-ratelimit-remaining"),
+        number(headers, "x-ratelimit-reset"),
+    );
+    rejected(status, path, until)
 }
 
 fn rejected(status: StatusCode, path: &str, rate_limited_until: Option<i64>) -> Error {

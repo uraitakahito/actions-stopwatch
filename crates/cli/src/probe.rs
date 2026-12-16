@@ -150,7 +150,7 @@ fn column(span: Option<Span>) -> String {
 }
 
 /// GitHub から来た名を端末に出す前に、制御の字を別の字にする（どの公開の repo も測れるので、名に何が入っているか分からない）。
-fn printable(text: &str) -> String {
+pub fn printable(text: &str) -> String {
     text.replace(char::is_control, "\u{fffd}")
 }
 

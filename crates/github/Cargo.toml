@@ -10,6 +10,10 @@ publish = false
 [dependencies]
 actions_stopwatch_core = { path = "../core" }
 actions_stopwatch_store = { path = "../store" }
+# App の認証（JWT）の部品。どれも、TLS か sqlx のために既に入っている物。
+base64 = "0.22"
+ring = "0.17"
+rustls-pki-types = "1"
 http-body-util = "0.1.5"
 hyper = { version = "1.13", features = ["client", "http1"] }
 # 暗号の部品は ring、根の証明書は webpki-roots（image に証明書の file を置かなくてよい）。
@@ -23,7 +27,7 @@ tokio = { version = "1.54", features = ["time"] }
 [dev-dependencies]
 tempfile = "3"
 time = { version = "0.3", features = ["macros"] }
-tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "process", "rt"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

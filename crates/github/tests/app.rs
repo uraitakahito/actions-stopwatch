@@ -1,0 +1,172 @@
+//! 偽の GitHub に App として名乗り、token の取り直しと、秘密が字に出ないことを確かめる。
+
+mod fake;
+#[path = "fake/key.rs"]
+mod fake_key;
+
+use std::sync::{Arc, Mutex};
+
+use actions_stopwatch_core::repo::RepoName;
+use actions_stopwatch_github::auth::{App, AppKey, Auth, Secret};
+use actions_stopwatch_github::client::{Client, Error};
+use actions_stopwatch_store::Store;
+use fake::{Fake, Reply};
+use time::macros::datetime;
+use time::{Duration, OffsetDateTime};
+
+const START: OffsetDateTime = datetime!(2026-12-17 00:00 UTC);
+const NO_RUNS: &str = r#"{"workflow_runs":[]}"#;
+
+async fn app() -> Auth {
+    let pem = fake_key::pem(&["2048"]).await;
+    Auth::App(App::new(42, AppKey::from_pem(&pem).unwrap()))
+}
+
+async fn ask(client: &mut Client) -> Result<(), Error> {
+    let repo: RepoName = "octo/hello".parse().unwrap();
+    client.recent_runs(&repo, 1).await.map(|_| ())
+}
+
+fn will_give_token(fake: &Fake, token: &str, expires: &str) {
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
+    fake.will(Reply::new(
+        201,
+        format!(r#"{{"token":"{token}","expires_at":"{expires}"}}"#),
+    ));
+}
+
+/// 届いた要求の（method と path, 名乗り）。
+fn heard(fake: &Fake) -> Vec<(String, String)> {
+    let bearer = |r: &str| {
+        let line = r.lines().find_map(|l| l.strip_prefix("authorization: "));
+        line.unwrap_or("-").to_owned()
+    };
+    fake.heard()
+        .iter()
+        .map(|r| (r.rsplit_once(" HTTP").unwrap().0.to_owned(), bearer(r)))
+        .collect()
+}
+
+#[tokio::test]
+async fn one_token_is_used_until_shortly_before_it_expires() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    let time = Arc::new(Mutex::new(START));
+    let clock = {
+        let time = time.clone();
+        Arc::new(move || *time.lock().unwrap())
+    };
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base)
+        .paced(store, clock)
+        .authenticated(app().await);
+
+    will_give_token(&fake, "first", "2026-12-17T01:00:00Z");
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    *time.lock().unwrap() = START + Duration::minutes(54);
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+
+    let first = heard(&fake);
+    assert_eq!(first[0].0, "GET /app/installations?per_page=1");
+    assert!(first[0].1.starts_with("Bearer ey"));
+    assert_eq!(first[1].0, "POST /app/installations/5/access_tokens");
+    assert_eq!(first[2].1, "Bearer first");
+    assert_eq!(first[3].1, "Bearer first");
+
+    *time.lock().unwrap() = START + Duration::minutes(55);
+    will_give_token(&fake, "second", "2026-12-17T01:55:00Z");
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    assert_eq!(heard(&fake)[6].1, "Bearer second");
+}
+
+#[tokio::test]
+async fn a_revoked_token_is_replaced_at_the_next_request() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    will_give_token(&fake, "revoked", "2099-01-01T00:00:00Z");
+    fake.will(Reply::new(401, "{}"));
+    assert!(matches!(
+        ask(&mut client).await,
+        Err(Error::Rejected { .. })
+    ));
+    will_give_token(&fake, "fresh", "2099-01-01T00:00:00Z");
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    assert_eq!(heard(&fake).last().unwrap().1, "Bearer fresh");
+}
+
+#[tokio::test]
+async fn an_app_installed_nowhere_is_told_apart() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    fake.will(Reply::new(200, "[]"));
+    assert!(matches!(ask(&mut client).await, Err(Error::NotInstalled)));
+}
+
+#[tokio::test]
+async fn a_fixed_token_is_sent_as_it_is() {
+    let fake = Fake::start().await;
+    let auth = Auth::Token(Secret::new("fixed"));
+    let mut client = Client::at(&fake.base).authenticated(auth);
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    assert_eq!(heard(&fake)[0].1, "Bearer fixed");
+}
+
+#[tokio::test]
+async fn keys_and_tokens_never_become_text() {
+    let auth = app().await;
+    assert_eq!(
+        format!("{auth:?}"),
+        "App(App { id: 42, key: （秘密鍵）, token: None })"
+    );
+    let fixed = Auth::Token(Secret::new("ghs_himitsu\n"));
+    assert_eq!(format!("{fixed:?}"), "Token(（秘密）)");
+
+    let fake = Fake::start().await;
+    let mut errors = vec![
+        // header に入れられない字のある token。
+        ask(&mut Client::at(&fake.base).authenticated(fixed)).await,
+    ];
+    let mut client = Client::at(&fake.base).authenticated(auth);
+    // 形の違う token の答え・断り・届かない。
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
+    fake.will(Reply::new(
+        201,
+        r#"{"token":"ghs_himitsu","expires_at":"x"}"#,
+    ));
+    errors.push(ask(&mut client).await);
+    will_give_token(&fake, "ghs_himitsu", "2099-01-01T00:00:00Z");
+    for status in [401, 403, 500] {
+        fake.will(Reply::new(status, "ghs_himitsu"));
+        errors.push(ask(&mut client).await);
+        if status == 401 {
+            will_give_token(&fake, "ghs_himitsu", "2099-01-01T00:00:00Z");
+        }
+    }
+    for error in errors {
+        let error = error.unwrap_err();
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(!text.contains("himitsu") && !text.contains("ey"), "{text}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn installed_repos_are_read_to_the_last_page() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    will_give_token(&fake, "token", "2099-01-01T00:00:00Z");
+    for name in ["octo/one", "octo/two"] {
+        fake.will(Reply::new(
+            200,
+            format!(r#"{{"total_count":2,"repositories":[{{"full_name":"{name}"}}]}}"#),
+        ));
+    }
+    let repos = client.installed_repos().await.unwrap();
+    assert_eq!(repos, ["octo/one", "octo/two"]);
+    assert!(heard(&fake)[3].0.ends_with("&page=2"));
+}

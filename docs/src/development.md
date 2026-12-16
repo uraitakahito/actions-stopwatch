@@ -4,6 +4,7 @@
 
 - Rust は `rust-toolchain.toml` のバージョン（rustup が入れる）。
 - 本は mdBook（`mdbook build docs`）。
+- 試験は、App の秘密鍵をその場で作るために `openssl`（3 以上）を使う。鍵の file は repo に置かない。
 
 ## 確かめ
 
@@ -44,6 +45,12 @@ GitHub の答えでも待つ。
 | 待つ長さを言わずに、聞きすぎだと断られた | 1 分から、続くたびに倍（1 時間まで） |
 
 どの待ちも、今から 1 日を越えない。送った時刻と待ちは DB に残すので、起こし直しても続く。時計が戻されて残した時刻が先になっていたら、今に寄せる（戻った分の時間、止まらないように）。
+
+## 鍵と token
+
+App の秘密鍵・JWT・installation token は、`Debug` でも誤りの文でも出ない型（`crates/github/src/auth.rs` の `Secret`・`AppKey`）で持つ。新しい誤りの文や記録を足す時も、この型の外に中身を出さない。試験（`crates/github/tests/app.rs`）が見ている。
+
+installation token は 1 時間で切れるので、切れる 5 分前から取り直す。401 が返ったら捨て、次に聞く時に取り直す。
 
 ## TLS
 

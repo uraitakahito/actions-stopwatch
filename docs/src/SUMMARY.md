@@ -5,6 +5,7 @@
 # 使う
 
 - [その場で測る](probe.md)
+- [GitHub App を用意する](github-app.md)
 - [測り方](measuring.md)
 
 # 作る
