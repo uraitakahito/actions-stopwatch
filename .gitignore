@@ -5,3 +5,4 @@
 # 認証の鍵は repo の外に置く。間違えて置いても commit に入らないようにする。
 *.pem
 /docs/book
+/model/build

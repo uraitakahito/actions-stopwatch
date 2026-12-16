@@ -1,7 +1,7 @@
 // この repo で、roster のメンバーを起こしたときの設定。書いていない欄は既定のまま。
 {
-  // roster push が、push の前に流す確かめ。CI（ci.yml の test と docs.yml）と同じ物。
-  // 弱点と license の検査（cargo deny）は CI に任せる。
+  // roster push が、push の前に流す確かめ。CI（ci.yml の test と docs.yml）の物から、
+  // 生成した物の試験と build を除いた物。それと、定義との一致（model）・弱点と license の検査（cargo deny）は CI に任せる。
   "push": {
     "checks": [
       { "name": "fmt", "run": ["cargo", "fmt", "--all", "--check"] },
