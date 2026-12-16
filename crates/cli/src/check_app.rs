@@ -32,12 +32,13 @@ struct Answer {
 }
 
 async fn ask(args: &AppArgs, client: Client, offset: UtcOffset) -> Result<Answer, String> {
+    let id = args.app_id.parse().map_err(|_| "App ID は数字で渡す")?;
     // 渡された path は、誤りの文に出さない。path の代わりに、鍵の中身を渡す間違いがあるため。
     let pem = tokio::fs::read(&args.app_key_file).await.map_err(|e| {
         format!("鍵の file を読めない（鍵の中身ではなく、file の path を渡す）: {e}")
     })?;
     let key = AppKey::from_pem(&pem).map_err(|e| e.to_string())?;
-    let mut client = client.authenticated(Auth::App(App::new(args.app_id, key)));
+    let mut client = client.authenticated(Auth::App(App::new(id, key)));
     let left = client
         .rate_limit()
         .await

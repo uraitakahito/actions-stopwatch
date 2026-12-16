@@ -12,15 +12,21 @@ name = "actions-stopwatch"
 path = "src/main.rs"
 
 [dependencies]
+actions_stopwatch_client = { path = "../actions-stopwatch-client" }
 actions_stopwatch_core = { path = "../core" }
 actions_stopwatch_github = { path = "../github" }
 actions_stopwatch_store = { path = "../store" }
+# API の server に聞く。手元の http だけなので、TLS は入れない。
+aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["default-client"] }
+aws-smithy-types = "1.9.4"
 clap = { version = "4.6", features = ["derive", "env"] }
 # local-offset: 時刻を、読む人の手元の時差で出す。
 time = { version = "0.3", features = ["formatting", "local-offset", "macros"] }
 tokio = { version = "1.54", features = ["fs", "rt", "net", "time"] }
 
 [dev-dependencies]
+actions_stopwatch_server = { package = "actions-stopwatch-server", path = "../server" }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
