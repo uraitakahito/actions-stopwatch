@@ -251,7 +251,7 @@ async fn save_fetched(
     whole: bool,
     now: OffsetDateTime,
 ) -> Result<Input, sqlx::Error> {
-    write_attempt(db, repo, attempt, jobs).await?;
+    write_attempt(db, repo, attempt, Some(jobs), now).await?;
     let settled =
         whole && !jobs.is_empty() && jobs.iter().all(|job| job.status == Status::Completed);
     if !settled && now < attempt.updated_at + SETTLING {

@@ -3,8 +3,10 @@
 ///
 /// Constructed via [`ActionsStopwatch::builder`].
 pub struct ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl> {
+    get_collector_state: Option<::aws_smithy_http_server::routing::Route<Body>>,
     get_health: Option<::aws_smithy_http_server::routing::Route<Body>>,
     get_run: Option<::aws_smithy_http_server::routing::Route<Body>>,
+    list_collector_events: Option<::aws_smithy_http_server::routing::Route<Body>>,
     list_repos: Option<::aws_smithy_http_server::routing::Route<Body>>,
     list_runs: Option<::aws_smithy_http_server::routing::Route<Body>>,
     list_run_timelines: Option<::aws_smithy_http_server::routing::Route<Body>>,
@@ -16,6 +18,180 @@ pub struct ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl> {
 }
 
 impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl> {
+    /// Sets the [`GetCollectorState`](crate::operation_shape::GetCollectorState) operation.
+    ///
+    /// This should be an async function satisfying the [`Handler`](::aws_smithy_http_server::operation::Handler) trait.
+    /// See the [operation module documentation](::aws_smithy_http_server::operation) for more information.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use actions_stopwatch_sdk::{ActionsStopwatch, ActionsStopwatchConfig};
+    ///
+    /// use actions_stopwatch_sdk::{input, output, error};
+    ///
+    /// async fn handler(input: input::GetCollectorStateInput) -> Result<output::GetCollectorStateOutput, error::GetCollectorStateError> {
+    ///     todo!()
+    /// }
+    ///
+    /// let config = ActionsStopwatchConfig::builder().build();
+    /// let app = ActionsStopwatch::builder(config)
+    ///     .get_collector_state(handler)
+    ///     /* Set other handlers */
+    ///     .build()
+    ///     .unwrap();
+    /// # let app: ActionsStopwatch<::aws_smithy_http_server::routing::RoutingService<::aws_smithy_http_server::protocol::rest::router::RestRouter<::aws_smithy_http_server::routing::Route>, ::aws_smithy_http_server::protocol::rest_json_1::RestJson1>> = app;
+    /// ```
+    ///
+                    pub fn get_collector_state<HandlerType, HandlerExtractors, UpgradeExtractors>(self, handler: HandlerType) -> Self
+                    where
+                        HandlerType: ::aws_smithy_http_server::operation::Handler<crate::operation_shape::GetCollectorState, HandlerExtractors>,
+
+                        ModelPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            ::aws_smithy_http_server::operation::IntoService<crate::operation_shape::GetCollectorState, HandlerType>
+                        >,
+                        ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            ModelPl::Output
+                        >,
+                        HttpPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            <
+                                ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>
+                                as ::aws_smithy_http_server::plugin::Plugin<
+                                    ActionsStopwatch<L>,
+                                    crate::operation_shape::GetCollectorState,
+                                    ModelPl::Output
+                                >
+                            >::Output
+                        >,
+
+                        HttpPl::Output: ::tower::Service<::http_1x::Request<Body>, Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>, Error = ::std::convert::Infallible> + Clone + Send + 'static,
+                        <HttpPl::Output as ::tower::Service<::http_1x::Request<Body>>>::Future: Send + 'static,
+
+{
+        use ::aws_smithy_http_server::operation::OperationShapeExt;
+        use ::aws_smithy_http_server::plugin::Plugin;
+        let svc = crate::operation_shape::GetCollectorState::from_handler(handler);
+        let svc = self.model_plugin.apply(svc);
+        let svc = ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>::new()
+            .with_request_body_read_timeout(
+                crate::service_config::service_config()
+                    .request_body
+                    .for_operation(&::aws_smithy_schema::ShapeId::from_parts(
+                        "dev.actionsstopwatch#GetCollectorState",
+                        "dev.actionsstopwatch",
+                        "GetCollectorState",
+                    ))
+                    .read_timeout
+                    .unwrap_or_default(),
+                "dev.actionsstopwatch#GetCollectorState",
+            )
+            .apply(svc);
+        let svc = self.http_plugin.apply(svc);
+        self.get_collector_state_custom(svc)
+    }
+
+    /// Sets the [`GetCollectorState`](crate::operation_shape::GetCollectorState) operation.
+    ///
+    /// This should be an async function satisfying the [`Handler`](::aws_smithy_http_server::operation::Handler) trait.
+    /// See the [operation module documentation](::aws_smithy_http_server::operation) for more information.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use actions_stopwatch_sdk::{ActionsStopwatch, ActionsStopwatchConfig};
+    ///
+    /// use actions_stopwatch_sdk::{input, output, error};
+    ///
+    /// async fn handler(input: input::GetCollectorStateInput) -> Result<output::GetCollectorStateOutput, error::GetCollectorStateError> {
+    ///     todo!()
+    /// }
+    ///
+    /// let config = ActionsStopwatchConfig::builder().build();
+    /// let svc = ::tower::util::service_fn(handler);
+    /// let app = ActionsStopwatch::builder(config)
+    ///     .get_collector_state_service(svc)
+    ///     /* Set other handlers */
+    ///     .build()
+    ///     .unwrap();
+    /// # let app: ActionsStopwatch<::aws_smithy_http_server::routing::RoutingService<::aws_smithy_http_server::protocol::rest::router::RestRouter<::aws_smithy_http_server::routing::Route>, ::aws_smithy_http_server::protocol::rest_json_1::RestJson1>> = app;
+    /// ```
+    ///
+                    pub fn get_collector_state_service<S, ServiceExtractors, UpgradeExtractors>(self, service: S) -> Self
+                    where
+                        S: ::aws_smithy_http_server::operation::OperationService<crate::operation_shape::GetCollectorState, ServiceExtractors>,
+
+                        ModelPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            ::aws_smithy_http_server::operation::Normalize<crate::operation_shape::GetCollectorState, S>
+                        >,
+                        ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            ModelPl::Output
+                        >,
+                        HttpPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::GetCollectorState,
+                            <
+                                ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>
+                                as ::aws_smithy_http_server::plugin::Plugin<
+                                    ActionsStopwatch<L>,
+                                    crate::operation_shape::GetCollectorState,
+                                    ModelPl::Output
+                                >
+                            >::Output
+                        >,
+
+                        HttpPl::Output: ::tower::Service<::http_1x::Request<Body>, Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>, Error = ::std::convert::Infallible> + Clone + Send + 'static,
+                        <HttpPl::Output as ::tower::Service<::http_1x::Request<Body>>>::Future: Send + 'static,
+
+{
+        use ::aws_smithy_http_server::operation::OperationShapeExt;
+        use ::aws_smithy_http_server::plugin::Plugin;
+        let svc = crate::operation_shape::GetCollectorState::from_service(service);
+        let svc = self.model_plugin.apply(svc);
+        let svc = ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>::new()
+            .with_request_body_read_timeout(
+                crate::service_config::service_config()
+                    .request_body
+                    .for_operation(&::aws_smithy_schema::ShapeId::from_parts(
+                        "dev.actionsstopwatch#GetCollectorState",
+                        "dev.actionsstopwatch",
+                        "GetCollectorState",
+                    ))
+                    .read_timeout
+                    .unwrap_or_default(),
+                "dev.actionsstopwatch#GetCollectorState",
+            )
+            .apply(svc);
+        let svc = self.http_plugin.apply(svc);
+        self.get_collector_state_custom(svc)
+    }
+
+    /// Sets the [`GetCollectorState`](crate::operation_shape::GetCollectorState) to a custom [`Service`](tower::Service).
+    /// not constrained by the Smithy contract.
+    fn get_collector_state_custom<S>(mut self, svc: S) -> Self
+    where
+        S: ::tower::Service<
+                ::http_1x::Request<Body>,
+                Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>,
+                Error = ::std::convert::Infallible,
+            > + Clone
+            + Send
+            + 'static,
+        S::Future: Send + 'static,
+    {
+        self.get_collector_state = Some(::aws_smithy_http_server::routing::Route::new(svc));
+        self
+    }
+
     /// Sets the [`GetHealth`](crate::operation_shape::GetHealth) operation.
     ///
     /// This should be an async function satisfying the [`Handler`](::aws_smithy_http_server::operation::Handler) trait.
@@ -361,6 +537,180 @@ impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl>
         S::Future: Send + 'static,
     {
         self.get_run = Some(::aws_smithy_http_server::routing::Route::new(svc));
+        self
+    }
+
+    /// Sets the [`ListCollectorEvents`](crate::operation_shape::ListCollectorEvents) operation.
+    ///
+    /// This should be an async function satisfying the [`Handler`](::aws_smithy_http_server::operation::Handler) trait.
+    /// See the [operation module documentation](::aws_smithy_http_server::operation) for more information.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use actions_stopwatch_sdk::{ActionsStopwatch, ActionsStopwatchConfig};
+    ///
+    /// use actions_stopwatch_sdk::{input, output, error};
+    ///
+    /// async fn handler(input: input::ListCollectorEventsInput) -> Result<output::ListCollectorEventsOutput, error::ListCollectorEventsError> {
+    ///     todo!()
+    /// }
+    ///
+    /// let config = ActionsStopwatchConfig::builder().build();
+    /// let app = ActionsStopwatch::builder(config)
+    ///     .list_collector_events(handler)
+    ///     /* Set other handlers */
+    ///     .build()
+    ///     .unwrap();
+    /// # let app: ActionsStopwatch<::aws_smithy_http_server::routing::RoutingService<::aws_smithy_http_server::protocol::rest::router::RestRouter<::aws_smithy_http_server::routing::Route>, ::aws_smithy_http_server::protocol::rest_json_1::RestJson1>> = app;
+    /// ```
+    ///
+                    pub fn list_collector_events<HandlerType, HandlerExtractors, UpgradeExtractors>(self, handler: HandlerType) -> Self
+                    where
+                        HandlerType: ::aws_smithy_http_server::operation::Handler<crate::operation_shape::ListCollectorEvents, HandlerExtractors>,
+
+                        ModelPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            ::aws_smithy_http_server::operation::IntoService<crate::operation_shape::ListCollectorEvents, HandlerType>
+                        >,
+                        ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            ModelPl::Output
+                        >,
+                        HttpPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            <
+                                ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>
+                                as ::aws_smithy_http_server::plugin::Plugin<
+                                    ActionsStopwatch<L>,
+                                    crate::operation_shape::ListCollectorEvents,
+                                    ModelPl::Output
+                                >
+                            >::Output
+                        >,
+
+                        HttpPl::Output: ::tower::Service<::http_1x::Request<Body>, Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>, Error = ::std::convert::Infallible> + Clone + Send + 'static,
+                        <HttpPl::Output as ::tower::Service<::http_1x::Request<Body>>>::Future: Send + 'static,
+
+{
+        use ::aws_smithy_http_server::operation::OperationShapeExt;
+        use ::aws_smithy_http_server::plugin::Plugin;
+        let svc = crate::operation_shape::ListCollectorEvents::from_handler(handler);
+        let svc = self.model_plugin.apply(svc);
+        let svc = ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>::new()
+            .with_request_body_read_timeout(
+                crate::service_config::service_config()
+                    .request_body
+                    .for_operation(&::aws_smithy_schema::ShapeId::from_parts(
+                        "dev.actionsstopwatch#ListCollectorEvents",
+                        "dev.actionsstopwatch",
+                        "ListCollectorEvents",
+                    ))
+                    .read_timeout
+                    .unwrap_or_default(),
+                "dev.actionsstopwatch#ListCollectorEvents",
+            )
+            .apply(svc);
+        let svc = self.http_plugin.apply(svc);
+        self.list_collector_events_custom(svc)
+    }
+
+    /// Sets the [`ListCollectorEvents`](crate::operation_shape::ListCollectorEvents) operation.
+    ///
+    /// This should be an async function satisfying the [`Handler`](::aws_smithy_http_server::operation::Handler) trait.
+    /// See the [operation module documentation](::aws_smithy_http_server::operation) for more information.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use actions_stopwatch_sdk::{ActionsStopwatch, ActionsStopwatchConfig};
+    ///
+    /// use actions_stopwatch_sdk::{input, output, error};
+    ///
+    /// async fn handler(input: input::ListCollectorEventsInput) -> Result<output::ListCollectorEventsOutput, error::ListCollectorEventsError> {
+    ///     todo!()
+    /// }
+    ///
+    /// let config = ActionsStopwatchConfig::builder().build();
+    /// let svc = ::tower::util::service_fn(handler);
+    /// let app = ActionsStopwatch::builder(config)
+    ///     .list_collector_events_service(svc)
+    ///     /* Set other handlers */
+    ///     .build()
+    ///     .unwrap();
+    /// # let app: ActionsStopwatch<::aws_smithy_http_server::routing::RoutingService<::aws_smithy_http_server::protocol::rest::router::RestRouter<::aws_smithy_http_server::routing::Route>, ::aws_smithy_http_server::protocol::rest_json_1::RestJson1>> = app;
+    /// ```
+    ///
+                    pub fn list_collector_events_service<S, ServiceExtractors, UpgradeExtractors>(self, service: S) -> Self
+                    where
+                        S: ::aws_smithy_http_server::operation::OperationService<crate::operation_shape::ListCollectorEvents, ServiceExtractors>,
+
+                        ModelPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            ::aws_smithy_http_server::operation::Normalize<crate::operation_shape::ListCollectorEvents, S>
+                        >,
+                        ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            ModelPl::Output
+                        >,
+                        HttpPl: ::aws_smithy_http_server::plugin::Plugin<
+                            ActionsStopwatch<L>,
+                            crate::operation_shape::ListCollectorEvents,
+                            <
+                                ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>
+                                as ::aws_smithy_http_server::plugin::Plugin<
+                                    ActionsStopwatch<L>,
+                                    crate::operation_shape::ListCollectorEvents,
+                                    ModelPl::Output
+                                >
+                            >::Output
+                        >,
+
+                        HttpPl::Output: ::tower::Service<::http_1x::Request<Body>, Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>, Error = ::std::convert::Infallible> + Clone + Send + 'static,
+                        <HttpPl::Output as ::tower::Service<::http_1x::Request<Body>>>::Future: Send + 'static,
+
+{
+        use ::aws_smithy_http_server::operation::OperationShapeExt;
+        use ::aws_smithy_http_server::plugin::Plugin;
+        let svc = crate::operation_shape::ListCollectorEvents::from_service(service);
+        let svc = self.model_plugin.apply(svc);
+        let svc = ::aws_smithy_http_server::operation::UpgradePlugin::<UpgradeExtractors>::new()
+            .with_request_body_read_timeout(
+                crate::service_config::service_config()
+                    .request_body
+                    .for_operation(&::aws_smithy_schema::ShapeId::from_parts(
+                        "dev.actionsstopwatch#ListCollectorEvents",
+                        "dev.actionsstopwatch",
+                        "ListCollectorEvents",
+                    ))
+                    .read_timeout
+                    .unwrap_or_default(),
+                "dev.actionsstopwatch#ListCollectorEvents",
+            )
+            .apply(svc);
+        let svc = self.http_plugin.apply(svc);
+        self.list_collector_events_custom(svc)
+    }
+
+    /// Sets the [`ListCollectorEvents`](crate::operation_shape::ListCollectorEvents) to a custom [`Service`](tower::Service).
+    /// not constrained by the Smithy contract.
+    fn list_collector_events_custom<S>(mut self, svc: S) -> Self
+    where
+        S: ::tower::Service<
+                ::http_1x::Request<Body>,
+                Response = ::http_1x::Response<::aws_smithy_http_server::body::BoxBody>,
+                Error = ::std::convert::Infallible,
+            > + Clone
+            + Send
+            + 'static,
+        S::Future: Send + 'static,
+    {
+        self.list_collector_events = Some(::aws_smithy_http_server::routing::Route::new(svc));
         self
     }
 
@@ -1259,12 +1609,24 @@ impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl>
         let router = {
             use ::aws_smithy_http_server::operation::OperationShape;
             let mut missing_operation_names = std::collections::HashMap::new();
+            if self.get_collector_state.is_none() {
+                missing_operation_names.insert(
+                    crate::operation_shape::GetCollectorState::ID,
+                    ".get_collector_state()",
+                );
+            }
             if self.get_health.is_none() {
                 missing_operation_names
                     .insert(crate::operation_shape::GetHealth::ID, ".get_health()");
             }
             if self.get_run.is_none() {
                 missing_operation_names.insert(crate::operation_shape::GetRun::ID, ".get_run()");
+            }
+            if self.list_collector_events.is_none() {
+                missing_operation_names.insert(
+                    crate::operation_shape::ListCollectorEvents::ID,
+                    ".list_collector_events()",
+                );
             }
             if self.list_repos.is_none() {
                 missing_operation_names
@@ -1300,12 +1662,20 @@ impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl>
 
             ::aws_smithy_http_server::protocol::rest::router::RestRouter::from_iter([
                 (
+                    request_specs::get_collector_state(),
+                    self.get_collector_state.expect(unexpected_error_msg),
+                ),
+                (
                     request_specs::get_health(),
                     self.get_health.expect(unexpected_error_msg),
                 ),
                 (
                     request_specs::get_run(),
                     self.get_run.expect(unexpected_error_msg),
+                ),
+                (
+                    request_specs::list_collector_events(),
+                    self.list_collector_events.expect(unexpected_error_msg),
                 ),
                 (
                     request_specs::list_repos(),
@@ -1353,6 +1723,15 @@ impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl>
     {
         let router = ::aws_smithy_http_server::protocol::rest::router::RestRouter::from_iter([
             (
+                request_specs::get_collector_state(),
+                self.get_collector_state.unwrap_or_else(|| {
+                    let svc = ::aws_smithy_http_server::operation::MissingFailure::<
+                        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+                    >::default();
+                    ::aws_smithy_http_server::routing::Route::new(svc)
+                }),
+            ),
+            (
                 request_specs::get_health(),
                 self.get_health.unwrap_or_else(|| {
                     let svc = ::aws_smithy_http_server::operation::MissingFailure::<
@@ -1364,6 +1743,15 @@ impl<Body, L, HttpPl, ModelPl> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl>
             (
                 request_specs::get_run(),
                 self.get_run.unwrap_or_else(|| {
+                    let svc = ::aws_smithy_http_server::operation::MissingFailure::<
+                        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+                    >::default();
+                    ::aws_smithy_http_server::routing::Route::new(svc)
+                }),
+            ),
+            (
+                request_specs::list_collector_events(),
+                self.list_collector_events.unwrap_or_else(|| {
                     let svc = ::aws_smithy_http_server::operation::MissingFailure::<
                         ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
                     >::default();
@@ -1455,6 +1843,22 @@ impl std::fmt::Display for MissingOperationsError {
 impl std::error::Error for MissingOperationsError {}
 
 mod request_specs {
+    pub(super) fn get_collector_state(
+    ) -> ::aws_smithy_http_server::routing::request_spec::RequestSpec {
+        ::aws_smithy_http_server::routing::request_spec::RequestSpec::new(
+                    ::http_1x::Method::GET,
+                    ::aws_smithy_http_server::routing::request_spec::UriSpec::new(
+                        ::aws_smithy_http_server::routing::request_spec::PathAndQuerySpec::new(
+                            ::aws_smithy_http_server::routing::request_spec::PathSpec::from_vector_unchecked(vec![
+    ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("api")),
+    ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("collector")),
+]),
+                            ::aws_smithy_http_server::routing::request_spec::QuerySpec::from_vector_unchecked(vec![
+])
+                        )
+                    ),
+                )
+    }
     pub(super) fn get_health() -> ::aws_smithy_http_server::routing::request_spec::RequestSpec {
         ::aws_smithy_http_server::routing::request_spec::RequestSpec::new(
                     ::http_1x::Method::GET,
@@ -1478,6 +1882,23 @@ mod request_specs {
     ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("api")),
     ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("runs")),
     ::aws_smithy_http_server::routing::request_spec::PathSegment::Label,
+]),
+                            ::aws_smithy_http_server::routing::request_spec::QuerySpec::from_vector_unchecked(vec![
+])
+                        )
+                    ),
+                )
+    }
+    pub(super) fn list_collector_events(
+    ) -> ::aws_smithy_http_server::routing::request_spec::RequestSpec {
+        ::aws_smithy_http_server::routing::request_spec::RequestSpec::new(
+                    ::http_1x::Method::GET,
+                    ::aws_smithy_http_server::routing::request_spec::UriSpec::new(
+                        ::aws_smithy_http_server::routing::request_spec::PathAndQuerySpec::new(
+                            ::aws_smithy_http_server::routing::request_spec::PathSpec::from_vector_unchecked(vec![
+    ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("api")),
+    ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("collector")),
+    ::aws_smithy_http_server::routing::request_spec::PathSegment::Literal(String::from("events")),
 ]),
                             ::aws_smithy_http_server::routing::request_spec::QuerySpec::from_vector_unchecked(vec![
 ])
@@ -1596,8 +2017,10 @@ impl ActionsStopwatch<()> {
         config: ActionsStopwatchConfig<L, HttpPl, ModelPl>,
     ) -> ActionsStopwatchBuilder<Body, L, HttpPl, ModelPl> {
         ActionsStopwatchBuilder {
+            get_collector_state: None,
             get_health: None,
             get_run: None,
+            list_collector_events: None,
             list_repos: None,
             list_runs: None,
             list_run_timelines: None,
@@ -1630,8 +2053,10 @@ impl ActionsStopwatch<()> {
         model_plugin: ModelPl,
     ) -> ActionsStopwatchBuilder<Body, ::tower::layer::util::Identity, HttpPl, ModelPl> {
         ActionsStopwatchBuilder {
+            get_collector_state: None,
             get_health: None,
             get_run: None,
+            list_collector_events: None,
             list_repos: None,
             list_runs: None,
             list_run_timelines: None,
@@ -1759,8 +2184,10 @@ where
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Operation {
+    GetCollectorState,
     GetHealth,
     GetRun,
+    ListCollectorEvents,
     ListRepos,
     ListRuns,
     ListRunTimelines,
@@ -1772,6 +2199,11 @@ impl Operation {
     /// Returns the [operations](https://smithy.io/2.0/spec/service-types.html#operation) [`ShapeId`](::aws_smithy_http_server::shape_id::ShapeId).
     pub fn shape_id(&self) -> ::aws_smithy_http_server::shape_id::ShapeId {
         match self {
+            Operation::GetCollectorState => ::aws_smithy_http_server::shape_id::ShapeId::new(
+                "dev.actionsstopwatch#GetCollectorState",
+                "dev.actionsstopwatch",
+                "GetCollectorState",
+            ),
             Operation::GetHealth => ::aws_smithy_http_server::shape_id::ShapeId::new(
                 "dev.actionsstopwatch#GetHealth",
                 "dev.actionsstopwatch",
@@ -1781,6 +2213,11 @@ impl Operation {
                 "dev.actionsstopwatch#GetRun",
                 "dev.actionsstopwatch",
                 "GetRun",
+            ),
+            Operation::ListCollectorEvents => ::aws_smithy_http_server::shape_id::ShapeId::new(
+                "dev.actionsstopwatch#ListCollectorEvents",
+                "dev.actionsstopwatch",
+                "ListCollectorEvents",
             ),
             Operation::ListRepos => ::aws_smithy_http_server::shape_id::ShapeId::new(
                 "dev.actionsstopwatch#ListRepos",
@@ -1810,6 +2247,12 @@ impl Operation {
         }
     }
 }
+impl<L>
+    ::aws_smithy_http_server::service::ContainsOperation<crate::operation_shape::GetCollectorState>
+    for ActionsStopwatch<L>
+{
+    const VALUE: Operation = Operation::GetCollectorState;
+}
 impl<L> ::aws_smithy_http_server::service::ContainsOperation<crate::operation_shape::GetHealth>
     for ActionsStopwatch<L>
 {
@@ -1819,6 +2262,13 @@ impl<L> ::aws_smithy_http_server::service::ContainsOperation<crate::operation_sh
     for ActionsStopwatch<L>
 {
     const VALUE: Operation = Operation::GetRun;
+}
+impl<L>
+    ::aws_smithy_http_server::service::ContainsOperation<
+        crate::operation_shape::ListCollectorEvents,
+    > for ActionsStopwatch<L>
+{
+    const VALUE: Operation = Operation::ListCollectorEvents;
 }
 impl<L> ::aws_smithy_http_server::service::ContainsOperation<crate::operation_shape::ListRepos>
     for ActionsStopwatch<L>
@@ -1996,16 +2446,16 @@ impl<L, H, M> ActionsStopwatchConfigBuilder<L, H, M> {
 ///
 /// ```rust
 /// scope! {
-///     /// Includes [`GetHealth`], excluding all other operations.
+///     /// Includes [`GetCollectorState`], excluding all other operations.
 ///     struct ScopeA {
-///         includes: [GetHealth]
+///         includes: [GetCollectorState]
 ///     }
 /// }
 ///
 /// scope! {
-///     /// Excludes [`GetHealth`], excluding all other operations.
+///     /// Excludes [`GetCollectorState`], excluding all other operations.
 ///     struct ScopeB {
-///         excludes: [GetHealth]
+///         excludes: [GetCollectorState]
 ///     }
 /// }
 ///
@@ -2015,8 +2465,8 @@ impl<L, H, M> ActionsStopwatchConfigBuilder<L, H, M> {
 /// # impl<S, Op, T> Plugin<S, Op, T> for MockPlugin { type Output = u32; fn apply(&self, input: T) -> u32 { 3 } }
 /// # let scoped_a = Scoped::new::<ScopeA>(MockPlugin);
 /// # let scoped_b = Scoped::new::<ScopeB>(MockPlugin);
-/// # let a = Plugin::<(), actions_stopwatch_sdk::operation_shape::GetHealth, u64>::apply(&scoped_a, 6);
-/// # let b = Plugin::<(), actions_stopwatch_sdk::operation_shape::GetHealth, u64>::apply(&scoped_b, 6);
+/// # let a = Plugin::<(), actions_stopwatch_sdk::operation_shape::GetCollectorState, u64>::apply(&scoped_a, 6);
+/// # let b = Plugin::<(), actions_stopwatch_sdk::operation_shape::GetCollectorState, u64>::apply(&scoped_b, 6);
 /// # assert_eq!(a, 3_u32);
 /// # assert_eq!(b, 6_u64);
 /// ```
@@ -2040,6 +2490,15 @@ macro_rules! scope {
                         scope! { @ $ name, $ contains ($($ member)*) () ($($ temp)*) }
                     };
 
+                        // GetCollectorState match found, pop from both `member` and `not_member`
+                        (@ $ name: ident, $ contains: ident (GetCollectorState $($ member: ident)*) ($($ temp: ident)*) (GetCollectorState $($ not_member: ident)*)) => {
+                            scope! { @ $ name, $ contains ($($ member)*) ($($ temp)*) ($($ not_member)*) }
+                        };
+                        // GetCollectorState match not found, pop from `not_member` into `temp` stack
+                        (@ $ name: ident, $ contains: ident (GetCollectorState $($ member: ident)*) ($($ temp: ident)*) ($ other: ident $($ not_member: ident)*)) => {
+                            scope! { @ $ name, $ contains (GetCollectorState $($ member)*) ($ other $($ temp)*) ($($ not_member)*) }
+                        };
+
                         // GetHealth match found, pop from both `member` and `not_member`
                         (@ $ name: ident, $ contains: ident (GetHealth $($ member: ident)*) ($($ temp: ident)*) (GetHealth $($ not_member: ident)*)) => {
                             scope! { @ $ name, $ contains ($($ member)*) ($($ temp)*) ($($ not_member)*) }
@@ -2056,6 +2515,15 @@ macro_rules! scope {
                         // GetRun match not found, pop from `not_member` into `temp` stack
                         (@ $ name: ident, $ contains: ident (GetRun $($ member: ident)*) ($($ temp: ident)*) ($ other: ident $($ not_member: ident)*)) => {
                             scope! { @ $ name, $ contains (GetRun $($ member)*) ($ other $($ temp)*) ($($ not_member)*) }
+                        };
+
+                        // ListCollectorEvents match found, pop from both `member` and `not_member`
+                        (@ $ name: ident, $ contains: ident (ListCollectorEvents $($ member: ident)*) ($($ temp: ident)*) (ListCollectorEvents $($ not_member: ident)*)) => {
+                            scope! { @ $ name, $ contains ($($ member)*) ($($ temp)*) ($($ not_member)*) }
+                        };
+                        // ListCollectorEvents match not found, pop from `not_member` into `temp` stack
+                        (@ $ name: ident, $ contains: ident (ListCollectorEvents $($ member: ident)*) ($($ temp: ident)*) ($ other: ident $($ not_member: ident)*)) => {
+                            scope! { @ $ name, $ contains (ListCollectorEvents $($ member)*) ($ other $($ temp)*) ($($ not_member)*) }
                         };
 
                         // ListRepos match found, pop from both `member` and `not_member`
@@ -2117,7 +2585,7 @@ macro_rules! scope {
                                 excludes: []
                             }
                         }
-                        scope! { @ $ name, False ($($ include)*) () (GetHealth GetRun ListRepos ListRuns ListRunTimelines PutRepo RemoveRepo) }
+                        scope! { @ $ name, False ($($ include)*) () (GetCollectorState GetHealth GetRun ListCollectorEvents ListRepos ListRuns ListRunTimelines PutRepo RemoveRepo) }
                     };
                     (
                         $(#[$ attrs:meta])*
@@ -2134,6 +2602,6 @@ macro_rules! scope {
                                 excludes: [$($ exclude),*]
                             }
                         }
-                        scope! { @ $ name, True ($($ exclude)*) () (GetHealth GetRun ListRepos ListRuns ListRunTimelines PutRepo RemoveRepo) }
+                        scope! { @ $ name, True ($($ exclude)*) () (GetCollectorState GetHealth GetRun ListCollectorEvents ListRepos ListRuns ListRunTimelines PutRepo RemoveRepo) }
                     };
                 }

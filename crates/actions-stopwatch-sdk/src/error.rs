@@ -694,6 +694,186 @@ impl ::std::convert::From<crate::error::Unavailable> for crate::error::ListRunTi
     }
 }
 
+/// Error type for the `GetCollectorState` operation.
+/// Each variant represents an error that can occur for the `GetCollectorState` operation.
+#[derive(::std::fmt::Debug)]
+pub enum GetCollectorStateError {
+    /// 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
+    Forbidden(crate::error::Forbidden),
+    /// 本文が上限より大きい。どの操作の前でも効く。
+    PayloadTooLarge(crate::error::PayloadTooLarge),
+    /// server の中で失敗した。訳は server の記録に書き、答えの `message` は決まった字にする。
+    InternalError(crate::error::InternalError),
+    /// 混んでいる・時間がかかりすぎた。少し待って送り直す。
+    Unavailable(crate::error::Unavailable),
+}
+impl ::std::fmt::Display for GetCollectorStateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self {
+            GetCollectorStateError::Forbidden(_inner) => _inner.fmt(f),
+            GetCollectorStateError::PayloadTooLarge(_inner) => _inner.fmt(f),
+            GetCollectorStateError::InternalError(_inner) => _inner.fmt(f),
+            GetCollectorStateError::Unavailable(_inner) => _inner.fmt(f),
+        }
+    }
+}
+impl GetCollectorStateError {
+    /// Returns `true` if the error kind is `GetCollectorStateError::Forbidden`.
+    pub fn is_forbidden(&self) -> bool {
+        matches!(&self, GetCollectorStateError::Forbidden(_))
+    }
+    /// Returns `true` if the error kind is `GetCollectorStateError::PayloadTooLarge`.
+    pub fn is_payload_too_large(&self) -> bool {
+        matches!(&self, GetCollectorStateError::PayloadTooLarge(_))
+    }
+    /// Returns `true` if the error kind is `GetCollectorStateError::InternalError`.
+    pub fn is_internal_error(&self) -> bool {
+        matches!(&self, GetCollectorStateError::InternalError(_))
+    }
+    /// Returns `true` if the error kind is `GetCollectorStateError::Unavailable`.
+    pub fn is_unavailable(&self) -> bool {
+        matches!(&self, GetCollectorStateError::Unavailable(_))
+    }
+    /// Returns the error name string by matching the correct variant.
+    pub fn name(&self) -> &'static str {
+        match &self {
+            GetCollectorStateError::Forbidden(_inner) => _inner.name(),
+            GetCollectorStateError::PayloadTooLarge(_inner) => _inner.name(),
+            GetCollectorStateError::InternalError(_inner) => _inner.name(),
+            GetCollectorStateError::Unavailable(_inner) => _inner.name(),
+        }
+    }
+}
+impl ::std::error::Error for GetCollectorStateError {
+    fn source(&self) -> std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        match &self {
+            GetCollectorStateError::Forbidden(_inner) => Some(_inner),
+            GetCollectorStateError::PayloadTooLarge(_inner) => Some(_inner),
+            GetCollectorStateError::InternalError(_inner) => Some(_inner),
+            GetCollectorStateError::Unavailable(_inner) => Some(_inner),
+        }
+    }
+}
+impl ::std::convert::From<crate::error::Forbidden> for crate::error::GetCollectorStateError {
+    fn from(variant: crate::error::Forbidden) -> crate::error::GetCollectorStateError {
+        Self::Forbidden(variant)
+    }
+}
+impl ::std::convert::From<crate::error::PayloadTooLarge> for crate::error::GetCollectorStateError {
+    fn from(variant: crate::error::PayloadTooLarge) -> crate::error::GetCollectorStateError {
+        Self::PayloadTooLarge(variant)
+    }
+}
+impl ::std::convert::From<crate::error::InternalError> for crate::error::GetCollectorStateError {
+    fn from(variant: crate::error::InternalError) -> crate::error::GetCollectorStateError {
+        Self::InternalError(variant)
+    }
+}
+impl ::std::convert::From<crate::error::Unavailable> for crate::error::GetCollectorStateError {
+    fn from(variant: crate::error::Unavailable) -> crate::error::GetCollectorStateError {
+        Self::Unavailable(variant)
+    }
+}
+
+/// Error type for the `ListCollectorEvents` operation.
+/// Each variant represents an error that can occur for the `ListCollectorEvents` operation.
+#[derive(::std::fmt::Debug)]
+pub enum ListCollectorEventsError {
+    /// A standard error for input validation failures. This should be thrown by services when a member of the input structure falls outside of the modeled or documented constraints.
+    ValidationException(crate::error::ValidationException),
+    /// 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
+    Forbidden(crate::error::Forbidden),
+    /// 本文が上限より大きい。どの操作の前でも効く。
+    PayloadTooLarge(crate::error::PayloadTooLarge),
+    /// server の中で失敗した。訳は server の記録に書き、答えの `message` は決まった字にする。
+    InternalError(crate::error::InternalError),
+    /// 混んでいる・時間がかかりすぎた。少し待って送り直す。
+    Unavailable(crate::error::Unavailable),
+}
+impl ::std::fmt::Display for ListCollectorEventsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self {
+            ListCollectorEventsError::ValidationException(_inner) => _inner.fmt(f),
+            ListCollectorEventsError::Forbidden(_inner) => _inner.fmt(f),
+            ListCollectorEventsError::PayloadTooLarge(_inner) => _inner.fmt(f),
+            ListCollectorEventsError::InternalError(_inner) => _inner.fmt(f),
+            ListCollectorEventsError::Unavailable(_inner) => _inner.fmt(f),
+        }
+    }
+}
+impl ListCollectorEventsError {
+    /// Returns `true` if the error kind is `ListCollectorEventsError::ValidationException`.
+    pub fn is_validation_exception(&self) -> bool {
+        matches!(&self, ListCollectorEventsError::ValidationException(_))
+    }
+    /// Returns `true` if the error kind is `ListCollectorEventsError::Forbidden`.
+    pub fn is_forbidden(&self) -> bool {
+        matches!(&self, ListCollectorEventsError::Forbidden(_))
+    }
+    /// Returns `true` if the error kind is `ListCollectorEventsError::PayloadTooLarge`.
+    pub fn is_payload_too_large(&self) -> bool {
+        matches!(&self, ListCollectorEventsError::PayloadTooLarge(_))
+    }
+    /// Returns `true` if the error kind is `ListCollectorEventsError::InternalError`.
+    pub fn is_internal_error(&self) -> bool {
+        matches!(&self, ListCollectorEventsError::InternalError(_))
+    }
+    /// Returns `true` if the error kind is `ListCollectorEventsError::Unavailable`.
+    pub fn is_unavailable(&self) -> bool {
+        matches!(&self, ListCollectorEventsError::Unavailable(_))
+    }
+    /// Returns the error name string by matching the correct variant.
+    pub fn name(&self) -> &'static str {
+        match &self {
+            ListCollectorEventsError::ValidationException(_inner) => _inner.name(),
+            ListCollectorEventsError::Forbidden(_inner) => _inner.name(),
+            ListCollectorEventsError::PayloadTooLarge(_inner) => _inner.name(),
+            ListCollectorEventsError::InternalError(_inner) => _inner.name(),
+            ListCollectorEventsError::Unavailable(_inner) => _inner.name(),
+        }
+    }
+}
+impl ::std::error::Error for ListCollectorEventsError {
+    fn source(&self) -> std::option::Option<&(dyn ::std::error::Error + 'static)> {
+        match &self {
+            ListCollectorEventsError::ValidationException(_inner) => Some(_inner),
+            ListCollectorEventsError::Forbidden(_inner) => Some(_inner),
+            ListCollectorEventsError::PayloadTooLarge(_inner) => Some(_inner),
+            ListCollectorEventsError::InternalError(_inner) => Some(_inner),
+            ListCollectorEventsError::Unavailable(_inner) => Some(_inner),
+        }
+    }
+}
+impl ::std::convert::From<crate::error::ValidationException>
+    for crate::error::ListCollectorEventsError
+{
+    fn from(variant: crate::error::ValidationException) -> crate::error::ListCollectorEventsError {
+        Self::ValidationException(variant)
+    }
+}
+impl ::std::convert::From<crate::error::Forbidden> for crate::error::ListCollectorEventsError {
+    fn from(variant: crate::error::Forbidden) -> crate::error::ListCollectorEventsError {
+        Self::Forbidden(variant)
+    }
+}
+impl ::std::convert::From<crate::error::PayloadTooLarge>
+    for crate::error::ListCollectorEventsError
+{
+    fn from(variant: crate::error::PayloadTooLarge) -> crate::error::ListCollectorEventsError {
+        Self::PayloadTooLarge(variant)
+    }
+}
+impl ::std::convert::From<crate::error::InternalError> for crate::error::ListCollectorEventsError {
+    fn from(variant: crate::error::InternalError) -> crate::error::ListCollectorEventsError {
+        Self::InternalError(variant)
+    }
+}
+impl ::std::convert::From<crate::error::Unavailable> for crate::error::ListCollectorEventsError {
+    fn from(variant: crate::error::Unavailable) -> crate::error::ListCollectorEventsError {
+        Self::Unavailable(variant)
+    }
+}
+
 /// 受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
 #[derive(
     ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,

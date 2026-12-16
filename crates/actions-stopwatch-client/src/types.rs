@@ -9,15 +9,23 @@ pub use crate::types::_run_detail::RunDetail;
 
 pub use crate::types::_run_timeline::RunTimeline;
 
+pub use crate::types::_repo_listing::RepoListing;
+
+pub use crate::types::_collector_event::CollectorEvent;
+
 pub use crate::types::_span::Span;
 
 pub use crate::types::_job::Job;
 
 pub use crate::types::_step::Step;
 
+mod _collector_event;
+
 mod _job;
 
 mod _repo;
+
+mod _repo_listing;
 
 mod _run_attempt;
 

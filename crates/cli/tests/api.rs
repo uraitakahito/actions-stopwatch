@@ -1,12 +1,13 @@
-//! `repo` と `runs` を、本物の server に頼んで見る。DB と port は試験ごとに新しい。
+//! `repo`・`runs`・`status` を、本物の server に頼んで見る。DB と port は試験ごとに新しい。
 use actions_stopwatch_cli::{Cli, Outcome, run};
+use actions_stopwatch_core::collector::{Pause, Reason};
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Status};
 use actions_stopwatch_server::app;
 use actions_stopwatch_store::Store;
 use clap::Parser;
-use time::UtcOffset;
 use time::macros::datetime;
+use time::{Duration, OffsetDateTime, UtcOffset};
 use tokio::net::TcpListener;
 
 struct Server {
@@ -92,9 +93,10 @@ async fn kept_runs_are_listed_newest_first() {
         attempt(1, Status::Completed, Some(Conclusion::Failure)),
         attempt(2, Status::InProgress, None),
     ] {
-        server.store.save(&repo, &attempt, &[]).await.unwrap();
+        let seen = datetime!(2026-12-17 00:08 UTC);
+        server.store.save(&repo, &attempt, &[], seen).await.unwrap();
     }
-    let going = "octo/hello  ci.yml #2 試み 2  動いている  12-17 00:00:00 から  10:00  （push・ma\u{fffd}in）\n";
+    let going = "octo/hello  ci.yml #2 試み 2  動いている  12-17 00:00:00 から  8:00  （push・ma\u{fffd}in）\n";
     let failed =
         "octo/hello  ci.yml #1 試み 2  落ちた  12-17 00:00:00 から  1:30  （push・ma\u{fffd}in）\n";
     let all = server.run(&["runs", "--repo", "octo/hello"]).await;
@@ -102,6 +104,56 @@ async fn kept_runs_are_listed_newest_first() {
     assert_eq!(server.run(&["runs", "--limit", "1"]).await.shown, going);
     let other = server.run(&["runs", "--repo", "octo/other"]).await;
     assert_eq!(other.error.unwrap(), "記録の無い repo: octo/other");
+}
+
+#[tokio::test]
+async fn status_tells_how_the_collector_is_doing() {
+    let server = Server::start().await;
+    let never = server.run(&["status"]).await;
+    assert_eq!(
+        never.shown,
+        "収集は止まっている（まだ 1 度も起きていない）\n"
+    );
+
+    let now = OffsetDateTime::now_utc();
+    let repo = "octo/hello".parse().unwrap();
+    server.store.add_repo(&repo, now).await.unwrap();
+    server.store.collector_started(now).await.unwrap();
+    let running = server.run(&["status"]).await.shown;
+    let lines: Vec<_> = running.lines().collect();
+    assert!(lines[0].starts_with("収集は動いている  "), "{running}");
+    assert_eq!(lines[1..], ["octo/hello  一覧はまだ取れていない"]);
+
+    let pause = Pause {
+        until: now + Duration::minutes(20),
+        reason: Reason::CallLimit,
+        window: Some(Duration::minutes(10)),
+    };
+    server.store.collector_held(pause, now).await.unwrap();
+    server
+        .store
+        .list_failed(&repo, "だめ\u{1b}", now)
+        .await
+        .unwrap();
+    let waiting = server.run(&["status"]).await.shown;
+    assert!(
+        waiting.starts_with("収集は待っている（10 分に送る回数を使い切った）  ")
+            && waiting.contains(" に続ける  最後に動いたのは "),
+        "{waiting}"
+    );
+    assert!(
+        waiting.contains(
+            "\nocto/hello  一覧はまだ取れていない  続けて 1 回取れなかった: だめ\u{fffd}（次は "
+        ),
+        "{waiting}"
+    );
+
+    server.store.collector_signalled(now).await.unwrap();
+    let stopped = server.run(&["status"]).await.shown;
+    assert!(
+        stopped.starts_with("収集は止まっている（止められた）  "),
+        "{stopped}"
+    );
 }
 
 #[tokio::test]

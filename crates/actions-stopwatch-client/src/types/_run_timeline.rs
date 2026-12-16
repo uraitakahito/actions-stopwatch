@@ -35,6 +35,12 @@ pub struct RunTimeline {
     pub started_at: ::aws_smithy_types::DateTime,
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub hit_time_limit: bool,
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub jobs_known: bool,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub seen_at: ::aws_smithy_types::DateTime,
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub waiting: ::std::vec::Vec<crate::types::Span>,
     /// どれかの job が動いていた区間（始まりの順）。
@@ -103,6 +109,18 @@ impl RunTimeline {
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn hit_time_limit(&self) -> bool {
+        self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn jobs_known(&self) -> bool {
+        self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn seen_at(&self) -> &::aws_smithy_types::DateTime {
+        &self.seen_at
+    }
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub fn waiting(&self) -> &[crate::types::Span] {
         use std::ops::Deref;
@@ -140,6 +158,9 @@ pub struct RunTimelineBuilder {
     pub(crate) url: ::std::option::Option<::std::string::String>,
     pub(crate) started_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) hit_time_limit: ::std::option::Option<bool>,
+    pub(crate) jobs_known: ::std::option::Option<bool>,
+    pub(crate) seen_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) waiting: ::std::option::Option<::std::vec::Vec<crate::types::Span>>,
     pub(crate) running: ::std::option::Option<::std::vec::Vec<crate::types::Span>>,
 }
@@ -356,6 +377,54 @@ impl RunTimelineBuilder {
     pub fn get_ended_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.ended_at
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    /// This field is required.
+    pub fn hit_time_limit(mut self, input: bool) -> Self {
+        self.hit_time_limit = ::std::option::Option::Some(input);
+        self
+    }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn set_hit_time_limit(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.hit_time_limit = input;
+        self
+    }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn get_hit_time_limit(&self) -> &::std::option::Option<bool> {
+        &self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    /// This field is required.
+    pub fn jobs_known(mut self, input: bool) -> Self {
+        self.jobs_known = ::std::option::Option::Some(input);
+        self
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn set_jobs_known(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.jobs_known = input;
+        self
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn get_jobs_known(&self) -> &::std::option::Option<bool> {
+        &self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    /// This field is required.
+    pub fn seen_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.seen_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn set_seen_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.seen_at = input;
+        self
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn get_seen_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.seen_at
+    }
     /// Appends an item to `waiting`.
     ///
     /// To override the contents of this collection use [`set_waiting`](Self::set_waiting).
@@ -413,6 +482,9 @@ impl RunTimelineBuilder {
     /// - [`status`](crate::types::builders::RunTimelineBuilder::status)
     /// - [`url`](crate::types::builders::RunTimelineBuilder::url)
     /// - [`started_at`](crate::types::builders::RunTimelineBuilder::started_at)
+    /// - [`hit_time_limit`](crate::types::builders::RunTimelineBuilder::hit_time_limit)
+    /// - [`jobs_known`](crate::types::builders::RunTimelineBuilder::jobs_known)
+    /// - [`seen_at`](crate::types::builders::RunTimelineBuilder::seen_at)
     /// - [`waiting`](crate::types::builders::RunTimelineBuilder::waiting)
     /// - [`running`](crate::types::builders::RunTimelineBuilder::running)
     pub fn build(
@@ -480,6 +552,24 @@ impl RunTimelineBuilder {
                 )
             })?,
             ended_at: self.ended_at,
+            hit_time_limit: self.hit_time_limit.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "hit_time_limit",
+                    "hit_time_limit was not specified but it is required when building RunTimeline",
+                )
+            })?,
+            jobs_known: self.jobs_known.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "jobs_known",
+                    "jobs_known was not specified but it is required when building RunTimeline",
+                )
+            })?,
+            seen_at: self.seen_at.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "seen_at",
+                    "seen_at was not specified but it is required when building RunTimeline",
+                )
+            })?,
             waiting: self.waiting.ok_or_else(|| {
                 ::aws_smithy_types::error::operation::BuildError::missing_field(
                     "waiting",

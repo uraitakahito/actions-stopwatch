@@ -36,8 +36,9 @@ pub async fn measure(
             let jobs = client.jobs(repo, id, number).await;
             let jobs = jobs.map_err(Stopped::GitHub)?.into_iter().map(Into::into);
             let (attempt, jobs): Measured = (run.into(), jobs.collect());
+            let seen = OffsetDateTime::now_utc();
             let saved = match store {
-                Some(store) => store.save(repo, &attempt, &jobs).await,
+                Some(store) => store.save(repo, &attempt, &jobs, seen).await,
                 None => Ok(()),
             };
             measured.push((attempt, jobs));

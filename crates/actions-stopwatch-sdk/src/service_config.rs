@@ -13,8 +13,10 @@ pub(crate) fn service_config() -> &'static ::aws_smithy_http_server::config::Ser
                             .with_header_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_HEADER_READ_TIMEOUT))
                             .with_request_body(::aws_smithy_http_server::config::ServiceRequestBodyConfig::default()
                                 .with_global(global)
-                                .with_per_operation(std::collections::HashMap::from([("dev.actionsstopwatch#GetHealth".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
+                                .with_per_operation(std::collections::HashMap::from([("dev.actionsstopwatch#GetCollectorState".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
+("dev.actionsstopwatch#GetHealth".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
 ("dev.actionsstopwatch#GetRun".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
+("dev.actionsstopwatch#ListCollectorEvents".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
 ("dev.actionsstopwatch#ListRepos".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
 ("dev.actionsstopwatch#ListRuns".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),
 ("dev.actionsstopwatch#ListRunTimelines".to_owned(), global.with_read_timeout(::std::option::Option::Some(::aws_smithy_http_server::settings::DEFAULT_NON_PAYLOAD_REQUEST_BODY_READ_TIMEOUT))),

@@ -9,7 +9,7 @@ use sqlx::sqlite::{Sqlite, SqliteRow};
 use sqlx::{QueryBuilder, Row, SqliteConnection};
 use time::OffsetDateTime;
 
-use crate::{Error, Store, attempt, job, maybe_instant, repo_name, seconds, step};
+use crate::{Error, Store, attempt, instant, job, maybe_instant, repo_name, seconds, step};
 
 /// 残してある試み。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +18,10 @@ pub struct Kept {
     pub attempt: Attempt,
     /// 試みの終わり。終わっていなければ `None`。
     pub ended_at: Option<OffsetDateTime>,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時までは動いていたと分かっている。
+    pub seen_at: OffsetDateTime,
+    /// 今の姿になってから、job を聞いたか。
+    pub jobs_known: bool,
     /// 時間の上限で切れた job がある。GitHub の終わり方は「取り消し」だが、落ちて終わった物。
     pub hit_time_limit: bool,
     pub jobs: Vec<Job>,
@@ -186,6 +190,8 @@ fn kept(row: &SqliteRow) -> Result<Kept, sqlx::Error> {
         repo: repo_name(row.try_get("repo_name")?)?,
         attempt: attempt(row)?,
         ended_at: maybe_instant(row, "ended_at")?,
+        seen_at: instant(row, "seen_at")?,
+        jobs_known: row.try_get("jobs_known")?,
         hit_time_limit: row.try_get("hit_time_limit")?,
         jobs: Vec::new(),
     })

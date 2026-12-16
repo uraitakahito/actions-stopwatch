@@ -414,6 +414,11 @@ mod list_run_timelines_test {
                         .set_ended_at(::std::option::Option::Some(
                             ::aws_smithy_types::DateTime::from_fractional_secs(1797465660, 0_f64),
                         ))
+                        .set_hit_time_limit(::std::option::Option::Some(false))
+                        .set_jobs_known(::std::option::Option::Some(true))
+                        .set_seen_at(::std::option::Option::Some(
+                            ::aws_smithy_types::DateTime::from_fractional_secs(1797465720, 0_f64),
+                        ))
                         .set_waiting(::std::option::Option::Some(vec![
                             crate::types::Span::builder()
                                 .set_start(::std::option::Option::Some(
@@ -462,6 +467,11 @@ mod list_run_timelines_test {
                         .set_started_at(::std::option::Option::Some(
                             ::aws_smithy_types::DateTime::from_fractional_secs(1797465630, 0_f64),
                         ))
+                        .set_hit_time_limit(::std::option::Option::Some(false))
+                        .set_jobs_known(::std::option::Option::Some(false))
+                        .set_seen_at(::std::option::Option::Some(
+                            ::aws_smithy_types::DateTime::from_fractional_secs(1797465720, 0_f64),
+                        ))
                         .set_waiting(::std::option::Option::Some(vec![]))
                         .set_running(::std::option::Option::Some(vec![]))
                         .build()
@@ -472,7 +482,7 @@ mod list_run_timelines_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"timelines\":[\n  {\"repo\":\"octo/hello\",\"runId\":9,\"attempt\":2,\"runNumber\":7,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"branch\":\"main\",\"commitTitle\":\"Fix\",\"status\":\"completed\",\"conclusion\":\"success\",\n   \"url\":\"https://github.com/octo/hello/actions/runs/9\",\n   \"startedAt\":\"2026-12-17T00:00:00Z\",\"endedAt\":\"2026-12-17T00:01:00Z\",\n   \"waiting\":[{\"start\":\"2026-12-17T00:00:00Z\",\"end\":\"2026-12-17T00:00:10Z\"}],\n   \"running\":[{\"start\":\"2026-12-17T00:00:10Z\",\"end\":\"2026-12-17T00:01:00Z\"}]},\n  {\"repo\":\"octo/hello\",\"runId\":10,\"attempt\":1,\"runNumber\":8,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"status\":\"in_progress\",\"url\":\"https://github.com/octo/hello/actions/runs/10\",\n   \"startedAt\":\"2026-12-17T00:00:30Z\",\"waiting\":[],\"running\":[]}\n]}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"timelines\":[\n  {\"repo\":\"octo/hello\",\"runId\":9,\"attempt\":2,\"runNumber\":7,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"branch\":\"main\",\"commitTitle\":\"Fix\",\"status\":\"completed\",\"conclusion\":\"success\",\n   \"url\":\"https://github.com/octo/hello/actions/runs/9\",\n   \"startedAt\":\"2026-12-17T00:00:00Z\",\"endedAt\":\"2026-12-17T00:01:00Z\",\n   \"hitTimeLimit\":false,\"jobsKnown\":true,\"seenAt\":\"2026-12-17T00:02:00Z\",\n   \"waiting\":[{\"start\":\"2026-12-17T00:00:00Z\",\"end\":\"2026-12-17T00:00:10Z\"}],\n   \"running\":[{\"start\":\"2026-12-17T00:00:10Z\",\"end\":\"2026-12-17T00:01:00Z\"}]},\n  {\"repo\":\"octo/hello\",\"runId\":10,\"attempt\":1,\"runNumber\":8,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"status\":\"in_progress\",\"url\":\"https://github.com/octo/hello/actions/runs/10\",\n   \"startedAt\":\"2026-12-17T00:00:30Z\",\"hitTimeLimit\":false,\"jobsKnown\":false,\"seenAt\":\"2026-12-17T00:02:00Z\",\n   \"waiting\":[],\"running\":[]}\n]}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

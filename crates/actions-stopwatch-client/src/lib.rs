@@ -85,14 +85,14 @@ pub use config::Config;
 /// # Using the `Client`
 ///
 /// A client has a function for every operation that can be performed by the service.
-/// For example, the [`ListRuns`](crate::operation::list_runs) operation has
-/// a [`Client::list_runs`], function which returns a builder for that operation.
+/// For example, the [`ListCollectorEvents`](crate::operation::list_collector_events) operation has
+/// a [`Client::list_collector_events`], function which returns a builder for that operation.
 /// The fluent builder ultimately has a `send()` function that returns an async future that
 /// returns a result, as illustrated below:
 ///
 /// ```rust,ignore
-/// let result = client.list_runs()
-///     .repo("example")
+/// let result = client.list_collector_events()
+///     .next_token("example")
 ///     .send()
 ///     .await;
 /// ```

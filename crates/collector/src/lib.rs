@@ -2,7 +2,7 @@
 //!
 //! 1 歩（[`Collector::step`]）で送る要求は 1 つ。順は、歩きかけの一覧 → 番の来た一覧 → 後で聞く物（試み・job・注記）。
 //! 何を取り終えたかは DB にだけ残すので、いつ止めても、次に起きた時に続きから始まる。
-//! GitHub の側の失敗では終わらず、間を空けて聞き直す。
+//! GitHub の側の失敗では終わらず、間を空けて聞き直す。動いているか・待っているか（その訳）も、1 歩ごとに DB に残す。
 
 mod config;
 
@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::time::Duration as Sleep;
 
 use actions_stopwatch_core::cancel::CancelReason;
+use actions_stopwatch_core::collector::{Pause, Reason};
 use actions_stopwatch_core::pace::backoff;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
@@ -45,7 +46,7 @@ pub enum Step {
     /// 今は、することが無い。
     Idle,
     /// この時刻まで、何も送れない。
-    Wait(OffsetDateTime),
+    Wait(Pause),
 }
 
 /// 歩きかけの一覧。
@@ -87,7 +88,9 @@ pub struct Collector {
     stuck: HashMap<Target, u32>,
     /// 続けて、届かないか認証の通らなかった数。
     failures: u32,
-    hold: Option<OffsetDateTime>,
+    hold: Option<Pause>,
+    /// 起きたことを、もう残したか。
+    started: bool,
 }
 
 /// 読みかけの job。ページの途中で待ちになっても、続きから読む。
@@ -119,6 +122,7 @@ impl Collector {
             stuck: HashMap::new(),
             failures: 0,
             hold: None,
+            started: false,
         }
     }
 
@@ -128,7 +132,7 @@ impl Collector {
             let wait = match self.step().await {
                 Ok(Step::Moved) => continue,
                 Ok(Step::Idle) => LOOK_AGAIN,
-                Ok(Step::Wait(until)) => until - (self.clock)(),
+                Ok(Step::Wait(pause)) => pause.until - (self.clock)(),
                 Err(e) if e.is_busy() => Duration::SECOND,
                 Err(e) => return Err(e),
             };
@@ -137,15 +141,33 @@ impl Collector {
         }
     }
 
-    /// 要求を 1 つまで送り、答えを残す。
+    /// 要求を 1 つまで送り、答えと、収集の状態を残す。
     pub async fn step(&mut self) -> Result<Step, store::Error> {
         let now = (self.clock)();
+        if self.started {
+            self.store.collector_beat(now).await?;
+        } else {
+            self.store.collector_started(now).await?;
+            self.started = true;
+        }
+        let step = self.advance().await?;
+        let now = (self.clock)();
+        match step {
+            Step::Moved | Step::Idle => self.store.collector_resumed(now).await?,
+            Step::Wait(pause) if pause.is_short(now) => {}
+            Step::Wait(pause) => self.store.collector_held(pause, now).await?,
+        }
+        Ok(step)
+    }
+
+    async fn advance(&mut self) -> Result<Step, store::Error> {
+        let now = (self.clock)();
         // 時計が戻されていれば、置いた待ちは長すぎる。
-        if let Some(until) = self.hold
-            && now < until
-            && until <= now + LONGEST_HOLD
+        if let Some(pause) = self.hold
+            && now < pause.until
+            && pause.until <= now + LONGEST_HOLD
         {
-            return Ok(Step::Wait(until));
+            return Ok(Step::Wait(pause));
         }
         self.hold = None;
 
@@ -389,30 +411,30 @@ impl Collector {
                 if wait.until > now + LONGEST_SLEEP {
                     tracing::info!("{}", Error::Waiting(wait));
                 }
-                return Ok(Step::Wait(wait.until));
+                return Ok(Step::Wait(wait.into()));
             }
             Error::Transport(_) | Error::TimedOut => {
-                let until = self.hold(now, &e);
+                let pause = self.hold(now, &e, Reason::GithubFailing);
                 let stuck = self.stuck.entry(target.clone()).or_default();
                 *stuck += 1;
                 if stuck.is_multiple_of(STUCK) {
                     self.put_off(target, &e, false, now).await?;
                 }
-                return Ok(Step::Wait(until));
+                return Ok(Step::Wait(pause));
             }
             Error::BadKey(_) | Error::NotInstalled | Error::MalformedToken => {
                 self.client = None;
-                return Ok(Step::Wait(self.hold(now, &e)));
+                return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
             }
             // token を取れなかった。聞いていた物のせいではない。
             Error::Rejected { ref path, .. } if path.starts_with(APP_ITSELF) => {
                 self.client = None;
-                return Ok(Step::Wait(self.hold(now, &e)));
+                return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
             }
             Error::Rejected { status, .. } => match status.as_u16() {
                 401 => {
                     self.client = None;
-                    return Ok(Step::Wait(self.hold(now, &e)));
+                    return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
                 }
                 status => status < 500,
             },
@@ -425,12 +447,17 @@ impl Collector {
     }
 
     /// 全体を、続くほど長く待たせる。
-    fn hold(&mut self, now: OffsetDateTime, e: &Error) -> OffsetDateTime {
+    fn hold(&mut self, now: OffsetDateTime, e: &Error, reason: Reason) -> Pause {
         let until = now + backoff(self.failures).min(LONGEST_HOLD);
         self.failures = self.failures.saturating_add(1);
-        self.hold = Some(until);
         tracing::warn!("{e}（{until} に聞き直す）");
-        until
+        let pause = Pause {
+            until,
+            reason,
+            window: None,
+        };
+        self.hold = Some(pause);
+        pause
     }
 
     /// 聞いていた物だけを、後に回す。

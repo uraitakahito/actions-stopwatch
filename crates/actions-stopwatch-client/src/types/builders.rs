@@ -9,6 +9,10 @@ pub use crate::types::_run_detail::RunDetailBuilder;
 
 pub use crate::types::_run_timeline::RunTimelineBuilder;
 
+pub use crate::types::_repo_listing::RepoListingBuilder;
+
+pub use crate::types::_collector_event::CollectorEventBuilder;
+
 pub use crate::types::_span::SpanBuilder;
 
 pub use crate::types::_job::JobBuilder;

@@ -4,6 +4,7 @@ use actions_stopwatch_core::pace::backoff;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::Conclusion;
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
 
@@ -26,7 +27,43 @@ pub struct DueList {
     recorded_since: OffsetDateTime,
 }
 
+/// 測っている repo の、一覧の取れ具合。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub repo: RepoName,
+    /// 最後に取り終わった一覧の、聞き始めの時刻。
+    pub listed_at: Option<OffsetDateTime>,
+    /// 次に聞く時刻。まだ 1 度も聞いていなければ `None`。
+    pub next_at: Option<OffsetDateTime>,
+    /// 続けて断られた数。
+    pub failures: u32,
+    pub error: Option<String>,
+}
+
 impl Store {
+    /// 測っている repo の一覧の取れ具合を、名の順に。
+    pub async fn listings(&self) -> Result<Vec<Listing>, Error> {
+        let rows = sqlx::query(
+            "select name, listed_at, next_list_at, list_failures, list_error from repos
+             where recorded_since is not null order by name",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let read = |row: &SqliteRow| {
+            Ok(Listing {
+                repo: repo_name(row.try_get("name")?)?,
+                listed_at: maybe_instant(row, "listed_at")?,
+                next_at: maybe_instant(row, "next_list_at")?,
+                failures: row.try_get("list_failures")?,
+                error: row.try_get("list_error")?,
+            })
+        };
+        rows.iter()
+            .map(read)
+            .collect::<Result<_, _>>()
+            .map_err(Error::Db)
+    }
+
     /// 一覧を聞く番の来た、測っている repo を 1 つ。
     pub async fn next_list(&self, now: OffsetDateTime) -> Result<Option<DueList>, Error> {
         let row = sqlx::query(
@@ -109,7 +146,17 @@ impl Store {
             .fetch_all(&mut *tx)
             .await?;
             for run in unfinished.into_iter().map(i64::cast_unsigned) {
-                if !seen.contains(&run) {
+                if seen.contains(&run) {
+                    // 一覧が前と同じなら答えに中身が無く、`record` は呼ばれない。
+                    sqlx::query(
+                        "update attempts set seen_at = max(seen_at, ?2)
+                         where run_id = ?1 and ended_at is null",
+                    )
+                    .bind(run.cast_signed())
+                    .bind(seconds(started))
+                    .execute(&mut *tx)
+                    .await?;
+                } else {
                     enqueue(&mut tx, repo, Kind::Run, (run, 0, 0), false, started).await?;
                 }
             }
@@ -211,7 +258,7 @@ pub(crate) async fn record_attempt(
     .bind(attempt.conclusion != Some(Conclusion::ActionRequired))
     .fetch_all(&mut *db)
     .await?;
-    write_attempt(db, repo, attempt, &[]).await?;
+    write_attempt(db, repo, attempt, None, now).await?;
     let later = attempt.updated_at < now - RECENT;
     // 一覧に出るのは、いちばん新しい試みだけ。前の試みは、終わりまで見ていなければ番号で聞く。
     for number in (1..attempt.number).filter(|n| !ended.contains(n)) {

@@ -2,6 +2,7 @@
 //!
 //! 定義（model/）から作った骨（crates/actions-stopwatch-sdk/）に処理を入れ、守りの層（`guard`）を前に掛ける。
 //! 読み書きするのは DB だけで、GitHub には聞かない。
+mod collector;
 mod errors;
 mod generated;
 mod guard;
@@ -47,6 +48,8 @@ pub fn app(store: Store) -> Router {
         .list_runs(with_store!(runs::list_runs))
         .get_run(with_store!(runs::get_run))
         .list_run_timelines(with_store!(runs::list_run_timelines))
+        .get_collector_state(with_store!(collector::get_collector_state))
+        .list_collector_events(with_store!(collector::list_collector_events))
         .build()
         .expect("どの操作にも handler がある");
     Router::new()

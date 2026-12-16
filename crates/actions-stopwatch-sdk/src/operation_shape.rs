@@ -228,7 +228,7 @@ impl ::aws_smithy_http_server::instrumentation::sensitivity::Sensitivity for Get
     }
 }
 
-/// 期間（`from` 以後、`to` より前）に少しでも重なる試みを、待ちと実行の区間を付けて、始まりの順に。repo はまたぐ。 終わっていない試みは、今も続いている物として重なりを見る。
+/// 期間（`from` 以後、`to` より前）に少しでも重なる試みを、待ちと実行の区間を付けて、始まりの順に。repo はまたぐ。 終わっていない試みは、今も続いている物として重なりを見る。どこまで続いていたと分かっているかは `seenAt`。
 pub struct ListRunTimelines;
 
 impl ::aws_smithy_http_server::operation::OperationShape for ListRunTimelines {
@@ -245,6 +245,82 @@ impl ::aws_smithy_http_server::operation::OperationShape for ListRunTimelines {
 }
 
 impl ::aws_smithy_http_server::instrumentation::sensitivity::Sensitivity for ListRunTimelines {
+    type RequestFmt = ::aws_smithy_http_server::instrumentation::sensitivity::RequestFmt<
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        ::aws_smithy_http_server::instrumentation::sensitivity::uri::MakeUri<
+            ::aws_smithy_http_server::instrumentation::MakeIdentity,
+            ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        >,
+    >;
+    type ResponseFmt = ::aws_smithy_http_server::instrumentation::sensitivity::ResponseFmt<
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+    >;
+
+    fn request_fmt() -> Self::RequestFmt {
+        ::aws_smithy_http_server::instrumentation::sensitivity::RequestFmt::new()
+    }
+
+    fn response_fmt() -> Self::ResponseFmt {
+        ::aws_smithy_http_server::instrumentation::sensitivity::ResponseFmt::new()
+    }
+}
+
+/// 収集が今どうしているかと、repo ごとの一覧の取れ具合。
+pub struct GetCollectorState;
+
+impl ::aws_smithy_http_server::operation::OperationShape for GetCollectorState {
+    const ID: ::aws_smithy_http_server::shape_id::ShapeId =
+        ::aws_smithy_http_server::shape_id::ShapeId::new(
+            "dev.actionsstopwatch#GetCollectorState",
+            "dev.actionsstopwatch",
+            "GetCollectorState",
+        );
+
+    type Input = crate::input::GetCollectorStateInput;
+    type Output = crate::output::GetCollectorStateOutput;
+    type Error = crate::error::GetCollectorStateError;
+}
+
+impl ::aws_smithy_http_server::instrumentation::sensitivity::Sensitivity for GetCollectorState {
+    type RequestFmt = ::aws_smithy_http_server::instrumentation::sensitivity::RequestFmt<
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        ::aws_smithy_http_server::instrumentation::sensitivity::uri::MakeUri<
+            ::aws_smithy_http_server::instrumentation::MakeIdentity,
+            ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        >,
+    >;
+    type ResponseFmt = ::aws_smithy_http_server::instrumentation::sensitivity::ResponseFmt<
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+        ::aws_smithy_http_server::instrumentation::MakeIdentity,
+    >;
+
+    fn request_fmt() -> Self::RequestFmt {
+        ::aws_smithy_http_server::instrumentation::sensitivity::RequestFmt::new()
+    }
+
+    fn response_fmt() -> Self::ResponseFmt {
+        ::aws_smithy_http_server::instrumentation::sensitivity::ResponseFmt::new()
+    }
+}
+
+/// 収集の状態の移り変わりを、新しい順に。
+pub struct ListCollectorEvents;
+
+impl ::aws_smithy_http_server::operation::OperationShape for ListCollectorEvents {
+    const ID: ::aws_smithy_http_server::shape_id::ShapeId =
+        ::aws_smithy_http_server::shape_id::ShapeId::new(
+            "dev.actionsstopwatch#ListCollectorEvents",
+            "dev.actionsstopwatch",
+            "ListCollectorEvents",
+        );
+
+    type Input = crate::input::ListCollectorEventsInput;
+    type Output = crate::output::ListCollectorEventsOutput;
+    type Error = crate::error::ListCollectorEventsError;
+}
+
+impl ::aws_smithy_http_server::instrumentation::sensitivity::Sensitivity for ListCollectorEvents {
     type RequestFmt = ::aws_smithy_http_server::instrumentation::sensitivity::RequestFmt<
         ::aws_smithy_http_server::instrumentation::MakeIdentity,
         ::aws_smithy_http_server::instrumentation::sensitivity::uri::MakeUri<

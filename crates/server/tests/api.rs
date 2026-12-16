@@ -1,4 +1,5 @@
 //! 定義のとおりに答えるか。DB は試験ごとに新しい file。
+use actions_stopwatch_core::collector::{LOST_AFTER, Pause, Reason};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
@@ -9,11 +10,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use time::format_description::well_known::Rfc3339;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 
-/// 走っている物は今まで続くと見るので、過ぎた日にする。
 const START: OffsetDateTime = datetime!(2026-12-01 00:00 UTC);
 
 struct App {
@@ -65,8 +66,11 @@ impl App {
         reply.body
     }
 
+    /// 始まりから 10 分後に受け取った物として残す。
     async fn save(&self, attempt: &Attempt, jobs: &[Job]) {
-        self.store.save(&repo(), attempt, jobs).await.unwrap();
+        let seen = attempt.started_at + Duration::minutes(10);
+        let saved = self.store.save(&repo(), attempt, jobs, seen).await;
+        saved.unwrap();
     }
 }
 
@@ -216,23 +220,28 @@ async fn what_is_still_going_has_no_end() {
     let body = app.get(&uri).await;
     let timeline = &body["timelines"][0];
     assert!(timeline["endedAt"].is_null());
+    assert_eq!(timeline["seenAt"], at(600));
+    assert_eq!(timeline["jobsKnown"], true);
+    assert_eq!(timeline["hitTimeLimit"], false);
     assert_eq!(
         timeline["running"],
         json!([{ "start": at(10), "end": at(70) }, { "start": at(300) }])
     );
 }
 
-/// 手元の時計が GitHub より遅れていると、終わった job の終わりが今より後になる。
+/// 手元の時計が GitHub より遅れていると、終わった job の終わりが、受け取った時刻より後になる。
 #[tokio::test]
 async fn a_finished_job_is_closed_even_when_the_clock_is_behind() {
     let app = App::start().await;
-    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap() + Duration::minutes(10);
     let unfinished = Attempt {
         status: Status::InProgress,
         conclusion: None,
-        ..attempt(9, 1, start)
+        ..attempt(9, 1, START)
     };
-    app.save(&unfinished, &[job(1, &unfinished)]).await;
+    let jobs = [job(1, &unfinished)];
+    let seen = START - Duration::minutes(10);
+    let saved = app.store.save(&repo(), &unfinished, &jobs, seen).await;
+    saved.unwrap();
     let body = app.get("/api/runs/9").await;
     let run = &body["attempts"][0];
     assert!(run["endedAt"].is_null());
@@ -287,6 +296,72 @@ async fn runs_are_listed_from_the_newest() {
         .map(|a| a["runId"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, [3, 2, 1]);
+}
+
+#[tokio::test]
+async fn the_collector_tells_what_it_is_doing_and_why() {
+    let app = App::start().await;
+    let never = app.get("/api/collector").await;
+    assert_eq!(
+        never,
+        json!({ "state": "stopped", "reason": "never_started", "repos": [] })
+    );
+
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let text = |at: OffsetDateTime| json!(at.format(&Rfc3339).unwrap());
+    app.store.add_repo(&repo(), now).await.unwrap();
+    app.store.collector_started(now).await.unwrap();
+    let pause = Pause {
+        until: now + Duration::minutes(20),
+        reason: Reason::CallLimit,
+        window: Some(Duration::minutes(10)),
+    };
+    app.store.collector_held(pause, now).await.unwrap();
+    app.store.list_failed(&repo(), "だめ", now).await.unwrap();
+    let waiting = app.get("/api/collector").await;
+    let event = json!({
+        "state": "waiting", "since": text(now), "reason": "call_limit",
+        "windowSeconds": 600, "resumesAt": text(pause.until),
+    });
+    for (key, value) in event.as_object().unwrap() {
+        assert_eq!(&waiting[key], value, "{key}");
+    }
+    assert_eq!(waiting["heartbeatAt"], text(now));
+    let listing = &waiting["repos"][0];
+    assert_eq!(listing["name"], "octo/hello");
+    assert!(listing["listedAt"].is_null());
+    assert!(listing["nextAt"].is_string());
+    assert_eq!(
+        (&listing["failures"], &listing["error"]),
+        (&json!(1), &json!("だめ"))
+    );
+
+    let first = app.get("/api/collector/events?maxResults=1").await;
+    assert_eq!(first["events"], json!([event]));
+    let token = first["nextToken"].as_str().unwrap();
+    let rest = app
+        .get(&format!("/api/collector/events?nextToken={token}"))
+        .await;
+    assert_eq!(
+        rest,
+        json!({ "events": [{ "state": "running", "since": text(now) }] })
+    );
+    let bad = app.send("GET", "/api/collector/events?nextToken=x").await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad.error.as_deref(), Some("ValidationException"));
+}
+
+/// 合図なしに落ちた収集は、止まっていると分かる。
+#[tokio::test]
+async fn a_collector_that_fell_silent_is_shown_as_stopped() {
+    let app = App::start().await;
+    let long_ago = OffsetDateTime::now_utc() - LOST_AFTER * 2;
+    app.store.collector_started(long_ago).await.unwrap();
+    let body = app.get("/api/collector").await;
+    assert_eq!(
+        (&body["state"], &body["reason"]),
+        (&json!("stopped"), &json!("heartbeat_lost"))
+    );
 }
 
 #[tokio::test]

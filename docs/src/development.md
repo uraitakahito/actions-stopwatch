@@ -29,9 +29,9 @@ main には、CI の `test`・`model`・`advisories`・`docs` がみな通らな
 
 | crate | 中身 |
 |---|---|
-| `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方） |
+| `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方・収集の状態） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
-| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ちも残す |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
 | `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/cli`（`actions-stopwatch-cli`） | CLI（`actions-stopwatch`） |
@@ -52,6 +52,10 @@ main には、CI の `test`・`model`・`advisories`・`docs` がみな通らな
 | `ListRuns` | `GET /api/runs` | run の試みを新しい順に |
 | `GetRun` | `GET /api/runs/{runId}` | run 1 つの試みをみな。job と step まで |
 | `ListRunTimelines` | `GET /api/run-timelines?from=…&to=…` | 期間に重なる試みを、待ちと実行の区間を付けて |
+| `GetCollectorState` | `GET /api/collector` | 収集の今の状態と訳、repo ごとの一覧の取れ具合 |
+| `ListCollectorEvents` | `GET /api/collector/events` | 収集の状態が変わった所を、新しい順に |
+
+試みには、どこまで分かっているかも付く。`seenAt` は GitHub から最後に受け取った時刻で、終わっていない試みの区間も、ここまでとして数える（今までではないので、ふだんは収集の間（既定は 2 分）ほど遅れる）。収集が止まっていた間の試みは、期間の引き（`ListRunTimelines`）には出続けるので、絵にする側は `seenAt` で切る。`jobsKnown` が `false` なら、区間が空でも job が無いとは限らない。
 
 時刻は RFC 3339。GitHub の `status`・`conclusion` は enum にせず字で返す（GitHub が語を足しても、読む側が壊れない）。
 
@@ -78,6 +82,19 @@ server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必
 - **取れない物**: 1 件だけのせいなら、それを後に回し、ほかを先に聞く。GitHub が 1 日断り続けたら（無い・読めない形など）やめる。一覧の中に読めない形の物が混ざっていたら、それだけを飛ばし、記録に残す。届かない・認証が通らない時は、全体を 1 分から 10 分まで、続くほど長く待たせる。収集は終わらない。
 - **承認を待つ run**: `action_required` で終わったことになる。承認されると同じ番号の試みのまま動き出すので、終わった試みのうち、これだけは書き替える。
 - **名の変わった repo**: 応答の名に合わせて、記録を新しい名に移す。
+
+### 状態
+
+収集は、自分の状態を DB に残す。移り変わりの表は `crates/core/src/collector.rs` にあり、表に無い移り変わりは誤りになる。
+
+| 状態 | いつ | 訳（API の `reason`） |
+|---|---|---|
+| `running` | 集めている | 無し |
+| `waiting` | 送れない。時刻（`resumesAt`）が来れば、自分で続ける | `call_limit`・`retry_after`・`nearly_spent`・`refused`・`github_failing`・`unauthorized` |
+| `stopped` | 起きていない | `signal`（止める合図で終わった）・`heartbeat_lost`（合図なしに途絶えた）・`never_started` |
+
+- 自分で決めた窓の待ちは、1 分を越える物だけを `waiting` にする。短い待ちはふだんの間の置き方なので、`running` のまま。
+- 合図なしに落ちると、止まったと書く者が居ない。収集は動いている間、時刻を残し続け、それが 5 分途絶えたら、読む側（server）が止まったと見る。落ちてから 5 分までは `running` と出る。
 
 ## GitHub に聞く間
 

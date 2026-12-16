@@ -62,6 +62,11 @@ enum Command {
         #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=1000))]
         limit: u16,
     },
+    /// 収集が動いているか・待っているか・止まっているかと、repo ごとの一覧の取れ具合を出す（API の server に聞く）
+    Status {
+        #[command(flatten)]
+        api: ApiArgs,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -159,7 +164,12 @@ pub async fn run_with(
         Command::CheckApp { app, repos } => check_app::run(&app, &repos, client, offset).await,
         Command::Repo { command } => repo(command, offset).await.into(),
         Command::Runs { api, repo, limit } => match Api::new(&api.url) {
-            Ok(api) => api.runs(repo.as_ref(), limit, now, offset).await,
+            Ok(api) => api.runs(repo.as_ref(), limit, offset).await,
+            Err(e) => Err(e),
+        }
+        .into(),
+        Command::Status { api } => match Api::new(&api.url) {
+            Ok(api) => api.status(offset).await,
             Err(e) => Err(e),
         }
         .into(),

@@ -8,6 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use actions_stopwatch_collector::{Collector, Config, Credentials, Step};
+use actions_stopwatch_core::collector::{Reason, State};
 use actions_stopwatch_core::pace::WINDOWS;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::timing::Conclusion;
@@ -37,6 +38,8 @@ struct Hub {
     notes: HashMap<u64, &'static str>,
     /// この字を含む path には、この番号で断る。
     broken: Option<(&'static str, u16)>,
+    /// この秒だけ待てと、何にも断る。
+    retry_after: Option<u32>,
     /// この字を含む path の答えは、途中で切れる。
     cut: Option<&'static str>,
     /// この run とその job は、状態が空で読めない。
@@ -111,6 +114,9 @@ impl Hub {
         {
             return Reply::new(status, "{}");
         }
+        if let Some(wait) = self.retry_after {
+            return Reply::new(429, "{}").header("retry-after", wait);
+        }
         if self.cut.is_some_and(|part| path.contains(part)) {
             return Reply::new(200, r#"{"total_count":1}"#).cut();
         }
@@ -171,6 +177,7 @@ impl World {
             runs: HashMap::new(),
             notes: HashMap::new(),
             broken: None,
+            retry_after: None,
             cut: None,
             odd: None,
         }));
@@ -200,6 +207,13 @@ impl World {
         *self.now.lock().unwrap() = now;
     }
 
+    /// 収集の状態の移り変わりを、古い順に。
+    async fn states(&self) -> Vec<(State, Option<Reason>)> {
+        let events = self.store.collector_events(None, 100).await.unwrap();
+        let events = events.into_iter().rev();
+        events.map(|e| (e.event.state, e.event.reason)).collect()
+    }
+
     /// 起きたばかりの収集。
     fn collector(&self) -> Collector {
         let config = Config {
@@ -224,9 +238,10 @@ impl World {
             match collector.step().await.unwrap() {
                 Step::Moved => {}
                 Step::Idle => self.set(self.now() + Duration::seconds(5)),
-                Step::Wait(until) => {
-                    assert!(until > self.now());
-                    self.set(until);
+                Step::Wait(pause) => {
+                    assert!(pause.until > self.now());
+                    // `run` と同じく、長い待ちは 1 分ごとに見直す。
+                    self.set(pause.until.min(self.now() + MINUTE));
                 }
             }
         }
@@ -435,10 +450,14 @@ async fn recovers_by_itself_when_sign_in_works_again() {
     // 続くほど間を空け、10 分より長くは空けない。
     let calls = world.fake.heard().len();
     assert!((6..=12).contains(&calls), "{calls}");
+    let running = (State::Running, None);
+    let refused = (State::Waiting, Some(Reason::Unauthorized));
+    assert_eq!(world.states().await, [running, refused]);
 
     world.hub().broken = None;
     world.drive(&mut collector, 15 * MINUTE).await;
     assert_eq!(world.kept(1).await, [(1, PASSED)]);
+    assert_eq!(world.states().await, [running, refused, running]);
 }
 
 #[tokio::test]
@@ -519,10 +538,33 @@ async fn waits_while_github_is_out_of_reach() {
     let mut collector = world.collector();
     world.drive(&mut collector, 30 * MINUTE).await;
     assert!(world.store.attempts(1).await.unwrap().is_empty());
+    let standing = world.store.collector(world.now()).await.unwrap().unwrap();
+    assert_eq!(standing.event.reason, Some(Reason::GithubFailing));
 
     world.fake.base = real;
     world.drive(&mut world.collector(), 15 * MINUTE).await;
     assert_eq!(world.kept(1).await, [(1, PASSED)]);
+}
+
+#[tokio::test]
+async fn says_until_when_it_waits_and_goes_on_by_itself() {
+    let world = World::new().await;
+    world.hub().passed(1, START - 20 * MINUTE);
+    world.hub().retry_after = Some(300);
+    let mut collector = world.collector();
+    world.drive(&mut collector, 4 * MINUTE).await;
+    let standing = world.store.collector(world.now()).await.unwrap().unwrap();
+    assert_eq!(standing.event.state, State::Waiting);
+    assert_eq!(standing.event.reason, Some(Reason::RetryAfter));
+    assert_eq!(standing.event.resumes_at, Some(START + 5 * MINUTE));
+    assert_eq!(world.fake.heard().len(), 1);
+
+    world.hub().retry_after = None;
+    world.drive(&mut collector, 5 * MINUTE).await;
+    assert_eq!(world.kept(1).await, [(1, PASSED)]);
+    let standing = world.store.collector(world.now()).await.unwrap().unwrap();
+    assert_eq!(standing.event.state, State::Running);
+    assert_eq!(standing.event.at, START + 5 * MINUTE);
 }
 
 #[tokio::test]
@@ -538,10 +580,12 @@ async fn does_not_go_over_the_windows() {
         match collector.step().await.unwrap() {
             Step::Moved => sent.extend(vec![world.now(); world.fake.heard().len() - before]),
             Step::Idle => world.set(world.now() + Duration::seconds(5)),
-            Step::Wait(until) => world.set(until),
+            Step::Wait(pause) => world.set(pause.until),
         }
     }
     assert!(sent.len() > 90);
+    // 窓が少し空くのを待つだけなら、状態は変わらない。
+    assert_eq!(world.states().await, [(State::Running, None)]);
     for window in WINDOWS {
         for at in &sent {
             let until = *at + window.length;

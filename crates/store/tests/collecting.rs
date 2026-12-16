@@ -106,7 +106,10 @@ async fn a_new_repo_is_listed_at_once_and_a_day_back() {
     let store = Store::open(&dir.path().join("a.db")).await.unwrap();
     // run を残しただけの repo は、集めない。
     let saved = finished(1, 1, Conclusion::Success);
-    store.save(&name("octo/saved"), &saved, &[]).await.unwrap();
+    store
+        .save(&name("octo/saved"), &saved, &[], NOW)
+        .await
+        .unwrap();
     assert_eq!(store.next_list(NOW).await.unwrap(), None);
 
     store.add_repo(&hello(), NOW).await.unwrap();
@@ -327,6 +330,7 @@ async fn asks_why_only_jobs_cancelled_in_this_attempt_were_cancelled() {
             &hello(),
             &finished(1, 1, Conclusion::Cancelled),
             &[job(9, Conclusion::Cancelled)],
+            NOW,
         )
         .await
         .unwrap();
@@ -468,4 +472,44 @@ async fn a_renamed_repo_keeps_its_runs() {
         .await
         .unwrap();
     assert_eq!(names(&store).await, ["octo/hello"]);
+}
+
+/// 残してある試みの、確かめた時刻と、job を聞いたか。
+async fn seen(store: &Store, run_id: u64) -> (OffsetDateTime, bool) {
+    let kept = store.attempts(run_id).await.unwrap().pop().unwrap();
+    (kept.seen_at, kept.jobs_known)
+}
+
+#[tokio::test]
+async fn knows_when_a_run_was_last_seen_and_whether_its_jobs_were_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = measuring(&dir).await;
+    let going = running(1, 1);
+    store
+        .record(&hello(), std::slice::from_ref(&going), NOW)
+        .await
+        .unwrap();
+    assert_eq!(seen(&store, 1).await, (NOW, false));
+
+    // 一覧が前と同じで、中身が届かなくても、まだ動いていると分かる。
+    let later = NOW + 2 * MINUTE;
+    let due = store.next_list(later).await.unwrap().unwrap();
+    store.listed(&due, &[1], later, later).await.unwrap();
+    assert_eq!(seen(&store, 1).await, (later, false));
+
+    // 走っている間に聞いた job は、終わった後の姿ではない。
+    store.save(&hello(), &going, &[], later).await.unwrap();
+    assert_eq!(seen(&store, 1).await, (later, true));
+    let done = finished(1, 1, Conclusion::Success);
+    store
+        .record(&hello(), std::slice::from_ref(&done), later + MINUTE)
+        .await
+        .unwrap();
+    assert_eq!(seen(&store, 1).await, (later + MINUTE, false));
+    // job が 1 つも無いという答えでも、聞いたことになる。
+    store
+        .save(&hello(), &done, &[], later + 2 * MINUTE)
+        .await
+        .unwrap();
+    assert!(seen(&store, 1).await.1);
 }
