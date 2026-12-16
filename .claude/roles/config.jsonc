@@ -1,0 +1,14 @@
+// この repo で、roster のメンバーを起こしたときの設定。書いていない欄は既定のまま。
+{
+  // roster push が、push の前に流す確かめ。CI（ci.yml の test と docs.yml）と同じ物。
+  // 弱点と license の検査（cargo deny）は CI に任せる。
+  "push": {
+    "checks": [
+      { "name": "fmt", "run": ["cargo", "fmt", "--all", "--check"] },
+      { "name": "clippy", "run": ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"] },
+      { "name": "doc", "run": ["cargo", "doc", "--locked", "--workspace", "--no-deps"], "env": { "RUSTDOCFLAGS": "-D warnings" } },
+      { "name": "test", "run": ["cargo", "test", "--locked"] },
+      { "name": "docs-build", "run": ["mdbook", "build", "docs"] },
+    ],
+  },
+}

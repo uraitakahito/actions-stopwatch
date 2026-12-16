@@ -1,0 +1,14 @@
+# actions-stopwatch の本（mdBook）。作るのは `mdbook build docs`（CI の docs.yml も同じ）。
+[book]
+title = "actions-stopwatch"
+description = "GitHub Actions の待ちと実行の時間を測って残すサービス"
+language = "ja"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+git-repository-url = "https://github.com/uraitakahito/actions-stopwatch"
+edit-url-template = "https://github.com/uraitakahito/actions-stopwatch/edit/main/docs/{path}"
+site-url = "/actions-stopwatch/"

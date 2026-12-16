@@ -1,0 +1,14 @@
+# 純粋な計算（DB も network も持たない）。ほかの crate がみな使う。
+[package]
+name = "actions_stopwatch_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lints.clippy]
+await_holding_lock = "deny"
+disallowed_methods = "deny"
