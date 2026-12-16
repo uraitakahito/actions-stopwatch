@@ -25,6 +25,8 @@ push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書�
 
 main には、CI の `test`・`model`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
 
+job `advisories` の cargo-deny は、release の binary を版と checksum で固定して置く。Dependabot は上げないので、上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。
+
 ## crate
 
 | crate | 中身 |
