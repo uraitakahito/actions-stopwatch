@@ -200,6 +200,51 @@ impl ListRunTimelinesInput {
         crate::input::list_run_timelines_input::Builder::default()
     }
 }
+
+#[allow(missing_docs)] // documentation missing in model
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct GetCollectorStateInput {}
+impl crate::constrained::Constrained for crate::input::GetCollectorStateInput {
+    type Unconstrained = crate::input::get_collector_state_input_internal::Builder;
+}
+impl GetCollectorStateInput {
+    /// Creates a new builder-style object to manufacture [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+    pub fn builder() -> crate::input::get_collector_state_input::Builder {
+        crate::input::get_collector_state_input::Builder::default()
+    }
+}
+
+#[allow(missing_docs)] // documentation missing in model
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct ListCollectorEventsInput {
+    /// 1 頁の数（既定は 100）。
+    pub max_results: ::std::option::Option<i32>,
+    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    pub next_token: ::std::option::Option<::std::string::String>,
+}
+impl ListCollectorEventsInput {
+    /// 1 頁の数（既定は 100）。
+    pub fn max_results(&self) -> ::std::option::Option<i32> {
+        self.max_results
+    }
+    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    pub fn next_token(&self) -> ::std::option::Option<&str> {
+        self.next_token.as_deref()
+    }
+}
+impl crate::constrained::Constrained for crate::input::ListCollectorEventsInput {
+    type Unconstrained = crate::input::list_collector_events_input_internal::Builder;
+}
+impl ListCollectorEventsInput {
+    /// Creates a new builder-style object to manufacture [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+    pub fn builder() -> crate::input::list_collector_events_input::Builder {
+        crate::input::list_collector_events_input::Builder::default()
+    }
+}
 /// See [`GetHealthInput`](crate::input::GetHealthInput).
 pub(crate) mod get_health_input_internal {
 
@@ -1391,6 +1436,224 @@ pub mod list_run_timelines_input {
                 max_results: self.max_results,
                 next_token: self.next_token,
             })
+        }
+    }
+}
+/// See [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+pub(crate) mod get_collector_state_input_internal {
+
+    impl ::std::convert::From<Builder> for crate::input::GetCollectorStateInput {
+        fn from(builder: Builder) -> Self {
+            builder.build()
+        }
+    }
+    /// A builder for [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub(crate) struct Builder {}
+    impl Builder {
+        /// Consumes the builder and constructs a [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+        pub fn build(self) -> crate::input::GetCollectorStateInput {
+            self.build_enforcing_all_constraints()
+        }
+        fn build_enforcing_all_constraints(self) -> crate::input::GetCollectorStateInput {
+            crate::input::GetCollectorStateInput {}
+        }
+    }
+}
+/// See [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+pub mod get_collector_state_input {
+
+    impl ::std::convert::From<Builder> for crate::input::GetCollectorStateInput {
+        fn from(builder: Builder) -> Self {
+            builder.build()
+        }
+    }
+    /// A builder for [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {}
+    impl Builder {
+        /// Consumes the builder and constructs a [`GetCollectorStateInput`](crate::input::GetCollectorStateInput).
+        pub fn build(self) -> crate::input::GetCollectorStateInput {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(self) -> crate::input::GetCollectorStateInput {
+            crate::input::GetCollectorStateInput {}
+        }
+    }
+}
+/// See [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+pub(crate) mod list_collector_events_input_internal {
+
+    #[derive(::std::cmp::PartialEq, ::std::fmt::Debug)]
+    /// Holds one variant for each of the ways the builder can fail.
+    #[non_exhaustive]
+    #[allow(clippy::enum_variant_names)]
+    pub(crate) enum ConstraintViolation {
+        /// Constraint violation occurred building member `max_results` when building `ListCollectorEventsInput`.
+        #[doc(hidden)]
+        MaxResults(crate::model::max_results_internal::ConstraintViolation),
+        /// Constraint violation occurred building member `next_token` when building `ListCollectorEventsInput`.
+        #[doc(hidden)]
+        NextToken(crate::model::next_token_internal::ConstraintViolation),
+    }
+    impl ::std::fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ConstraintViolation::MaxResults(_) => write!(f, "constraint violation occurred building member `max_results` when building `ListCollectorEventsInput`"),
+                ConstraintViolation::NextToken(_) => write!(f, "constraint violation occurred building member `next_token` when building `ListCollectorEventsInput`"),
+            }
+        }
+    }
+    impl ::std::error::Error for ConstraintViolation {}
+    impl ConstraintViolation {
+        pub(crate) fn as_validation_exception_field(
+            self,
+            path: ::std::string::String,
+        ) -> crate::model::ValidationExceptionField {
+            match self {
+                ConstraintViolation::MaxResults(inner) => {
+                    inner.as_validation_exception_field(path + "/maxResults")
+                }
+                ConstraintViolation::NextToken(inner) => {
+                    inner.as_validation_exception_field(path + "/nextToken")
+                }
+            }
+        }
+    }
+    impl ::std::convert::From<ConstraintViolation>
+        for ::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection
+    {
+        fn from(constraint_violation: ConstraintViolation) -> Self {
+            let first_validation_exception_field =
+                constraint_violation.as_validation_exception_field("".to_owned());
+            let validation_exception = crate::error::ValidationException {
+                message: format!(
+                    "1 validation error detected. {}",
+                    &first_validation_exception_field.message
+                ),
+                field_list: Some(vec![first_validation_exception_field]),
+            };
+            Self::ConstraintViolation(
+                                crate::protocol_serde::shape_validation_exception::ser_validation_exception_error(&validation_exception)
+                                    .expect("validation exceptions should never fail to serialize; please file a bug report under https://github.com/smithy-lang/smithy-rs/issues")
+                            )
+        }
+    }
+    impl ::std::convert::From<Builder>
+        for crate::constrained::MaybeConstrained<crate::input::ListCollectorEventsInput>
+    {
+        fn from(builder: Builder) -> Self {
+            Self::Unconstrained(builder)
+        }
+    }
+    impl ::std::convert::TryFrom<Builder> for crate::input::ListCollectorEventsInput {
+        type Error = ConstraintViolation;
+
+        fn try_from(builder: Builder) -> ::std::result::Result<Self, Self::Error> {
+            builder.build()
+        }
+    }
+    /// A builder for [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub(crate) struct Builder {
+        pub(crate) max_results:
+            ::std::option::Option<crate::constrained::MaybeConstrained<crate::model::MaxResults>>,
+        pub(crate) next_token:
+            ::std::option::Option<crate::constrained::MaybeConstrained<crate::model::NextToken>>,
+    }
+    impl Builder {
+        /// 1 頁の数（既定は 100）。
+        pub(crate) fn set_max_results(
+            mut self,
+            input: Option<
+                impl ::std::convert::Into<
+                    crate::constrained::MaybeConstrained<crate::model::MaxResults>,
+                >,
+            >,
+        ) -> Self {
+            self.max_results = input.map(|v| v.into());
+            self
+        }
+        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        pub(crate) fn set_next_token(
+            mut self,
+            input: Option<
+                impl ::std::convert::Into<crate::constrained::MaybeConstrained<crate::model::NextToken>>,
+            >,
+        ) -> Self {
+            self.next_token = input.map(|v| v.into());
+            self
+        }
+        /// Consumes the builder and constructs a [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+        ///
+        /// The builder fails to construct a [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput) if a [`ConstraintViolation`] occurs.
+        ///
+        /// If the builder fails, it will return the _first_ encountered [`ConstraintViolation`].
+        pub fn build(self) -> Result<crate::input::ListCollectorEventsInput, ConstraintViolation> {
+            self.build_enforcing_all_constraints()
+        }
+        fn build_enforcing_all_constraints(
+            self,
+        ) -> Result<crate::input::ListCollectorEventsInput, ConstraintViolation> {
+            Ok(crate::input::ListCollectorEventsInput {
+                max_results: self
+                    .max_results
+                    .map(|v| match v {
+                        crate::constrained::MaybeConstrained::Constrained(x) => Ok(x),
+                        crate::constrained::MaybeConstrained::Unconstrained(x) => x.try_into(),
+                    })
+                    .map(|res| res.map_err(ConstraintViolation::MaxResults))
+                    .transpose()?
+                    .map(|v: crate::model::MaxResults| v.into()),
+                next_token: self
+                    .next_token
+                    .map(|v| match v {
+                        crate::constrained::MaybeConstrained::Constrained(x) => Ok(x),
+                        crate::constrained::MaybeConstrained::Unconstrained(x) => x.try_into(),
+                    })
+                    .map(|res| res.map_err(ConstraintViolation::NextToken))
+                    .transpose()?
+                    .map(|v: crate::model::NextToken| v.into()),
+            })
+        }
+    }
+}
+/// See [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+pub mod list_collector_events_input {
+
+    impl ::std::convert::From<Builder> for crate::input::ListCollectorEventsInput {
+        fn from(builder: Builder) -> Self {
+            builder.build()
+        }
+    }
+    /// A builder for [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {
+        pub(crate) max_results: ::std::option::Option<i32>,
+        pub(crate) next_token: ::std::option::Option<::std::string::String>,
+    }
+    impl Builder {
+        /// 1 頁の数（既定は 100）。
+        pub fn max_results(mut self, input: ::std::option::Option<i32>) -> Self {
+            self.max_results = input;
+            self
+        }
+        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        pub fn next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+            self.next_token = input;
+            self
+        }
+        /// Consumes the builder and constructs a [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput).
+        pub fn build(self) -> crate::input::ListCollectorEventsInput {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(
+            self,
+        ) -> crate::input::ListCollectorEventsInput {
+            crate::input::ListCollectorEventsInput {
+                max_results: self.max_results,
+                next_token: self.next_token,
+            }
         }
     }
 }

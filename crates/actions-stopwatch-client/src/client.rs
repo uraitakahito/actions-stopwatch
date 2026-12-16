@@ -43,14 +43,14 @@ pub(crate) struct Handle {
 /// # Using the `Client`
 ///
 /// A client has a function for every operation that can be performed by the service.
-/// For example, the [`ListRuns`](crate::operation::list_runs) operation has
-/// a [`Client::list_runs`], function which returns a builder for that operation.
+/// For example, the [`ListCollectorEvents`](crate::operation::list_collector_events) operation has
+/// a [`Client::list_collector_events`], function which returns a builder for that operation.
 /// The fluent builder ultimately has a `send()` function that returns an async future that
 /// returns a result, as illustrated below:
 ///
 /// ```rust,ignore
-/// let result = client.list_runs()
-///     .repo("example")
+/// let result = client.list_collector_events()
+///     .next_token("example")
 ///     .send()
 ///     .await;
 /// ```
@@ -117,7 +117,7 @@ impl Client {
 /// # let client: actions_stopwatch_client::Client = unimplemented!();
 /// use ::http_1x::header::{HeaderName, HeaderValue};
 ///
-/// let result = client.get_health()
+/// let result = client.get_collector_state()
 ///     .customize()
 ///     .mutate_request(|req| {
 ///         // Add `x-example-header` with value
@@ -133,9 +133,13 @@ impl Client {
 /// ```
 pub mod customize;
 
+mod get_collector_state;
+
 mod get_health;
 
 mod get_run;
+
+mod list_collector_events;
 
 mod list_repos;
 

@@ -4,6 +4,7 @@ use actions_stopwatch_core::pace::backoff;
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::Conclusion;
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
 
@@ -14,6 +15,14 @@ use crate::{CLOCK_SLACK, Error, Store, instant, maybe_instant, repo_name, second
 const PAST: Duration = Duration::days(1);
 /// これより前に動きの止まった試みは、窓に余りがある時に聞く。
 const RECENT: Duration = Duration::hours(1);
+
+/// 一覧に載っていた run の番号。
+#[derive(Clone, Debug, Default)]
+pub struct Seen {
+    pub runs: Vec<u64>,
+    /// 読めない形だった物。今の様子は分からないが、番号で聞いても読めないので、聞き直さない。
+    pub unreadable: Vec<u64>,
+}
 
 /// 一覧を聞く番の来た repo。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,7 +35,43 @@ pub struct DueList {
     recorded_since: OffsetDateTime,
 }
 
+/// 測っている repo の、一覧の取れ具合。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub repo: RepoName,
+    /// 最後に取り終わった一覧の、聞き始めの時刻。
+    pub listed_at: Option<OffsetDateTime>,
+    /// 次に聞く時刻。まだ 1 度も聞いていなければ `None`。
+    pub next_at: Option<OffsetDateTime>,
+    /// 続けて断られた数。
+    pub failures: u32,
+    pub error: Option<String>,
+}
+
 impl Store {
+    /// 測っている repo の一覧の取れ具合を、名の順に。
+    pub async fn listings(&self) -> Result<Vec<Listing>, Error> {
+        let rows = sqlx::query(
+            "select name, listed_at, next_list_at, list_failures, list_error from repos
+             where recorded_since is not null order by name",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let read = |row: &SqliteRow| {
+            Ok(Listing {
+                repo: repo_name(row.try_get("name")?)?,
+                listed_at: maybe_instant(row, "listed_at")?,
+                next_at: maybe_instant(row, "next_list_at")?,
+                failures: row.try_get("list_failures")?,
+                error: row.try_get("list_error")?,
+            })
+        };
+        rows.iter()
+            .map(read)
+            .collect::<Result<_, _>>()
+            .map_err(Error::Db)
+    }
+
     /// 一覧を聞く番の来た、測っている repo を 1 つ。
     pub async fn next_list(&self, now: OffsetDateTime) -> Result<Option<DueList>, Error> {
         let row = sqlx::query(
@@ -69,14 +114,14 @@ impl Store {
         Ok(())
     }
 
-    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は見た run。
+    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は載っていた run。
     ///
     /// 聞いている間に repo が外されたか、足し直されていれば、何もしない（足し直された物は、初めから聞く）。
     /// 終わっていないのに一覧に出なかった run は、番号で聞く物に足す（後から来た run に押し出された物）。
     pub async fn listed(
         &self,
         due: &DueList,
-        seen: &[u64],
+        seen: &Seen,
         started: OffsetDateTime,
         next: OffsetDateTime,
     ) -> Result<(), Error> {
@@ -109,7 +154,18 @@ impl Store {
             .fetch_all(&mut *tx)
             .await?;
             for run in unfinished.into_iter().map(i64::cast_unsigned) {
-                if !seen.contains(&run) {
+                if seen.runs.contains(&run) {
+                    // 一覧が前と同じなら答えに中身が無く、`record` は呼ばれない。一覧に載るのは最後の試みだけ。
+                    sqlx::query(
+                        "update attempts set seen_at = max(seen_at, ?2)
+                         where run_id = ?1
+                           and number = (select max(number) from attempts where run_id = ?1)",
+                    )
+                    .bind(run.cast_signed())
+                    .bind(seconds(started))
+                    .execute(&mut *tx)
+                    .await?;
+                } else if !seen.unreadable.contains(&run) {
                     enqueue(&mut tx, repo, Kind::Run, (run, 0, 0), false, started).await?;
                 }
             }
@@ -211,7 +267,7 @@ pub(crate) async fn record_attempt(
     .bind(attempt.conclusion != Some(Conclusion::ActionRequired))
     .fetch_all(&mut *db)
     .await?;
-    write_attempt(db, repo, attempt, &[]).await?;
+    write_attempt(db, repo, attempt, None, now).await?;
     let later = attempt.updated_at < now - RECENT;
     // 一覧に出るのは、いちばん新しい試みだけ。前の試みは、終わりまで見ていなければ番号で聞く。
     for number in (1..attempt.number).filter(|n| !ended.contains(n)) {

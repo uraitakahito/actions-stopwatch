@@ -23,6 +23,8 @@ service ActionsStopwatch {
         ListRuns
         GetRun
         ListRunTimelines
+        GetCollectorState
+        ListCollectorEvents
     ]
     errors: [
         Forbidden
@@ -276,7 +278,7 @@ operation GetRun {
 }
 
 /// 期間（`from` 以後、`to` より前）に少しでも重なる試みを、待ちと実行の区間を付けて、始まりの順に。repo はまたぐ。
-/// 終わっていない試みは、今も続いている物として重なりを見る。
+/// 終わっていない試みは、今も続いている物として重なりを見る。どこまで続いていたと分かっているかは `seenAt`。
 @readonly
 @paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "timelines")
 @http(method: "GET", uri: "/api/run-timelines", code: 200)
@@ -293,11 +295,13 @@ operation GetRun {
                "branch":"main","commitTitle":"Fix","status":"completed","conclusion":"success",
                "url":"https://github.com/octo/hello/actions/runs/9",
                "startedAt":"2026-12-17T00:00:00Z","endedAt":"2026-12-17T00:01:00Z",
+               "hitTimeLimit":false,"jobsKnown":true,"seenAt":"2026-12-17T00:02:00Z",
                "waiting":[{"start":"2026-12-17T00:00:00Z","end":"2026-12-17T00:00:10Z"}],
                "running":[{"start":"2026-12-17T00:00:10Z","end":"2026-12-17T00:01:00Z"}]},
               {"repo":"octo/hello","runId":10,"attempt":1,"runNumber":8,"workflow":".github/workflows/ci.yml","event":"push",
                "status":"in_progress","url":"https://github.com/octo/hello/actions/runs/10",
-               "startedAt":"2026-12-17T00:00:30Z","waiting":[],"running":[]}
+               "startedAt":"2026-12-17T00:00:30Z","hitTimeLimit":false,"jobsKnown":false,"seenAt":"2026-12-17T00:02:00Z",
+               "waiting":[],"running":[]}
             ]}"""
         bodyMediaType: "application/json"
         params: {
@@ -316,6 +320,9 @@ operation GetRun {
                     url: "https://github.com/octo/hello/actions/runs/9"
                     startedAt: 1797465600
                     endedAt: 1797465660
+                    hitTimeLimit: false
+                    jobsKnown: true
+                    seenAt: 1797465720
                     waiting: [{ start: 1797465600, end: 1797465610 }]
                     running: [{ start: 1797465610, end: 1797465660 }]
                 }
@@ -329,6 +336,9 @@ operation GetRun {
                     status: "in_progress"
                     url: "https://github.com/octo/hello/actions/runs/10"
                     startedAt: 1797465630
+                    hitTimeLimit: false
+                    jobsKnown: false
+                    seenAt: 1797465720
                     waiting: []
                     running: []
                 }
@@ -418,9 +428,21 @@ structure AttemptFields {
 
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     endedAt: DateTime
+
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    @required
+    hitTimeLimit: Boolean
+
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    @required
+    jobsKnown: Boolean
+
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    @required
+    seenAt: DateTime
 }
 
-/// 試みの、待ちと実行の区間。並んで動いた job の重なりは 1 つにまとめてある。job をまだ聞いていない試みでは空。
+/// 試みの、待ちと実行の区間。並んで動いた job の重なりは 1 つにまとめてある。
 @mixin
 structure SpanFields {
     /// どれかの job が runner を待っていた区間（始まりの順）。
@@ -521,4 +543,98 @@ structure Step {
 
 list StepList {
     member: Step
+}
+
+// ---- 収集 ----
+
+/// 収集が今どうしているかと、repo ごとの一覧の取れ具合。
+@readonly
+@http(method: "GET", uri: "/api/collector", code: 200)
+operation GetCollectorState {
+    output := with [CollectorStanding] {
+        /// 収集が最後に動いていた時刻。1 度も起きていなければ無い。
+        heartbeatAt: DateTime
+
+        /// 測っている repo を、名の順に。
+        @required
+        repos: RepoListingList
+    }
+}
+
+/// 収集の状態の移り変わりを、新しい順に。
+@readonly
+@paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "events")
+@http(method: "GET", uri: "/api/collector/events", code: 200)
+operation ListCollectorEvents {
+    input := {
+        @httpQuery("maxResults")
+        maxResults: MaxResults
+
+        @httpQuery("nextToken")
+        nextToken: NextToken
+    }
+
+    output := {
+        @required
+        events: CollectorEventList
+
+        /// 続きがあれば、その印。
+        nextToken: NextToken
+    }
+
+    errors: [
+        ValidationException
+    ]
+}
+
+/// 収集の状態と、その訳。
+@mixin
+structure CollectorStanding {
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。
+    /// `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+    @required
+    state: String
+
+    /// この状態になった時刻。1 度も起きていなければ無い。
+    since: DateTime
+
+    /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・
+    /// `github_failing`・`unauthorized`（認証が通らない）。
+    /// 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+    reason: String
+
+    /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+    windowSeconds: Long
+
+    /// また聞く時刻。待っている時だけ。
+    resumesAt: DateTime
+}
+
+structure CollectorEvent with [CollectorStanding] {}
+
+list CollectorEventList {
+    member: CollectorEvent
+}
+
+/// repo 1 つの、run の一覧の取れ具合。
+structure RepoListing {
+    @required
+    name: RepoName
+
+    /// 最後に取り終わった一覧の、聞き始めの時刻。
+    listedAt: DateTime
+
+    /// 次に聞く時刻。まだ 1 度も聞いていなければ無い。
+    nextAt: DateTime
+
+    /// 続けて取れなかった数。
+    @required
+    failures: Integer
+
+    /// 取れなかった訳。
+    error: String
+}
+
+list RepoListingList {
+    member: RepoListing
 }

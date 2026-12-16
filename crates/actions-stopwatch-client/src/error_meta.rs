@@ -71,6 +71,54 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for Error {
 impl<R>
     From<
         ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::get_collector_state::GetCollectorStateError,
+            R,
+        >,
+    > for Error
+where
+    R: Send + Sync + std::fmt::Debug + 'static,
+{
+    fn from(
+        err: ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::get_collector_state::GetCollectorStateError,
+            R,
+        >,
+    ) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => {
+                Self::from(context.into_err())
+            }
+            _ => Error::Unhandled(crate::error::sealed_unhandled::Unhandled {
+                meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                source: err.into(),
+            }),
+        }
+    }
+}
+impl From<crate::operation::get_collector_state::GetCollectorStateError> for Error {
+    fn from(err: crate::operation::get_collector_state::GetCollectorStateError) -> Self {
+        match err {
+            crate::operation::get_collector_state::GetCollectorStateError::Forbidden(inner) => {
+                Error::Forbidden(inner)
+            }
+            crate::operation::get_collector_state::GetCollectorStateError::PayloadTooLarge(
+                inner,
+            ) => Error::PayloadTooLarge(inner),
+            crate::operation::get_collector_state::GetCollectorStateError::InternalError(inner) => {
+                Error::InternalError(inner)
+            }
+            crate::operation::get_collector_state::GetCollectorStateError::Unavailable(inner) => {
+                Error::Unavailable(inner)
+            }
+            crate::operation::get_collector_state::GetCollectorStateError::Unhandled(inner) => {
+                Error::Unhandled(inner)
+            }
+        }
+    }
+}
+impl<R>
+    From<
+        ::aws_smithy_runtime_api::client::result::SdkError<
             crate::operation::get_health::GetHealthError,
             R,
         >,
@@ -159,6 +207,57 @@ impl From<crate::operation::get_run::GetRunError> for Error {
             }
             crate::operation::get_run::GetRunError::Unavailable(inner) => Error::Unavailable(inner),
             crate::operation::get_run::GetRunError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R>
+    From<
+        ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::list_collector_events::ListCollectorEventsError,
+            R,
+        >,
+    > for Error
+where
+    R: Send + Sync + std::fmt::Debug + 'static,
+{
+    fn from(
+        err: ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::list_collector_events::ListCollectorEventsError,
+            R,
+        >,
+    ) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => {
+                Self::from(context.into_err())
+            }
+            _ => Error::Unhandled(crate::error::sealed_unhandled::Unhandled {
+                meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                source: err.into(),
+            }),
+        }
+    }
+}
+impl From<crate::operation::list_collector_events::ListCollectorEventsError> for Error {
+    fn from(err: crate::operation::list_collector_events::ListCollectorEventsError) -> Self {
+        match err {
+            crate::operation::list_collector_events::ListCollectorEventsError::ValidationError(
+                inner,
+            ) => Error::ValidationError(inner),
+            crate::operation::list_collector_events::ListCollectorEventsError::Forbidden(inner) => {
+                Error::Forbidden(inner)
+            }
+            crate::operation::list_collector_events::ListCollectorEventsError::PayloadTooLarge(
+                inner,
+            ) => Error::PayloadTooLarge(inner),
+            crate::operation::list_collector_events::ListCollectorEventsError::InternalError(
+                inner,
+            ) => Error::InternalError(inner),
+            crate::operation::list_collector_events::ListCollectorEventsError::Unavailable(
+                inner,
+            ) => Error::Unavailable(inner),
+            crate::operation::list_collector_events::ListCollectorEventsError::Unhandled(inner) => {
+                Error::Unhandled(inner)
+            }
         }
     }
 }

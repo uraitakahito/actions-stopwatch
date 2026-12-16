@@ -4,6 +4,7 @@
 //! 読んでから書く鍵に上げると、その間にほかの process が書いていれば、待たずに断られるため。
 
 mod calls;
+mod collector;
 mod listing;
 mod queue;
 mod repos;
@@ -25,7 +26,8 @@ use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
 
-pub use listing::DueList;
+pub use collector::{Numbered, Standing};
+pub use listing::{DueList, Listing, Seen};
 pub use queue::{Failure, Fetch, Kind};
 pub use repos::Repo;
 pub use runs::{Kept, Place};
@@ -109,7 +111,7 @@ impl Store {
         self.pool.close().await;
     }
 
-    /// 試み 1 つと、その job をみな残す。何度残しても同じ結果になる。
+    /// 試み 1 つと、その job をみな残す。`seen` は GitHub から受け取った時刻。何度残しても同じ結果になる。
     ///
     /// 欠けた答えで、前に残した物を消さない（GitHub は、古い run の step を先に消す）。終わった試みは、
     /// 終わっていない頃の答えでも、job の無い答えでも書き替えない。承認待ち（`action_required`）で終わった物だけは、
@@ -119,28 +121,37 @@ impl Store {
         repo: &RepoName,
         attempt: &Attempt,
         jobs: &[Job],
+        seen: OffsetDateTime,
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
         let repo = repo_id(&mut tx, repo).await?;
-        write_attempt(&mut tx, repo, attempt, jobs).await?;
+        write_attempt(&mut tx, repo, attempt, Some(jobs), seen).await?;
         tx.commit().await?;
         Ok(())
     }
 }
 
+/// `jobs` は、聞いていなければ `None`。
 async fn write_attempt(
     db: &mut SqliteConnection,
     repo: i64,
     attempt: &Attempt,
-    jobs: &[Job],
+    jobs: Option<&[Job]>,
+    seen: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
+    let known = jobs.is_some();
+    let jobs = jobs.unwrap_or_default();
     let written = sqlx::query(
             "insert into attempts(run_id, number, repo, run_number, workflow, event, branch, commit_title,
-                                  status, conclusion, url, started_at, updated_at, ended_at)
-             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                                  status, conclusion, url, started_at, updated_at, ended_at,
+                                  seen_at, jobs_known)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?16, ?17)
              on conflict do update set
                status = excluded.status, conclusion = excluded.conclusion,
-               started_at = excluded.started_at, updated_at = excluded.updated_at, ended_at = excluded.ended_at
+               started_at = excluded.started_at, updated_at = excluded.updated_at, ended_at = excluded.ended_at,
+               seen_at = excluded.seen_at,
+               jobs_known = excluded.jobs_known or (attempts.jobs_known
+                 and attempts.status = excluded.status and attempts.conclusion is excluded.conclusion)
              where attempts.ended_at is null or (excluded.ended_at is not null and ?15)
                or (attempts.conclusion = 'action_required' and excluded.conclusion is not 'action_required')",
         )
@@ -159,11 +170,25 @@ async fn write_attempt(
         .bind(seconds(attempt.updated_at))
         .bind(attempt.ended_at(jobs).map(seconds))
         .bind(!jobs.is_empty())
+        .bind(seconds(seen))
+        .bind(known)
         .execute(&mut *db)
         .await?
         .rows_affected();
     if written > 0 {
         save_jobs(db, attempt, jobs).await?;
+    } else if known {
+        // 終わった試みに、job は 1 つも無いという答え。試みは書き替えないが、聞いたことは残す。
+        sqlx::query(
+            "update attempts set jobs_known = 1
+             where run_id = ?1 and number = ?2 and status = ?3 and conclusion is ?4",
+        )
+        .bind(attempt.run_id.cast_signed())
+        .bind(attempt.number)
+        .bind(attempt.status.as_str())
+        .bind(attempt.conclusion.map(Conclusion::as_str))
+        .execute(db)
+        .await?;
     }
     Ok(())
 }

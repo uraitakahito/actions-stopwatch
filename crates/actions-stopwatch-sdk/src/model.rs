@@ -611,6 +611,12 @@ pub struct RunAttempt {
     pub started_at: ::aws_smithy_types::DateTime,
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub hit_time_limit: bool,
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub jobs_known: bool,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub seen_at: ::aws_smithy_types::DateTime,
 }
 impl RunAttempt {
     /// repo の名: `<owner>
@@ -675,6 +681,18 @@ impl RunAttempt {
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn hit_time_limit(&self) -> bool {
+        self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn jobs_known(&self) -> bool {
+        self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn seen_at(&self) -> &::aws_smithy_types::DateTime {
+        &self.seen_at
+    }
 }
 impl RunAttempt {
     /// Creates a new builder-style object to manufacture [`RunAttempt`](crate::model::RunAttempt).
@@ -719,6 +737,12 @@ pub struct RunDetail {
     pub started_at: ::aws_smithy_types::DateTime,
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub hit_time_limit: bool,
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub jobs_known: bool,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub seen_at: ::aws_smithy_types::DateTime,
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub waiting: ::std::vec::Vec<crate::model::Span>,
     /// どれかの job が動いていた区間（始まりの順）。
@@ -789,6 +813,18 @@ impl RunDetail {
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn hit_time_limit(&self) -> bool {
+        self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn jobs_known(&self) -> bool {
+        self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn seen_at(&self) -> &::aws_smithy_types::DateTime {
+        &self.seen_at
+    }
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub fn waiting(&self) -> &[crate::model::Span] {
         use std::ops::Deref;
@@ -848,6 +884,12 @@ pub struct RunTimeline {
     pub started_at: ::aws_smithy_types::DateTime,
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub hit_time_limit: bool,
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub jobs_known: bool,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub seen_at: ::aws_smithy_types::DateTime,
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub waiting: ::std::vec::Vec<crate::model::Span>,
     /// どれかの job が動いていた区間（始まりの順）。
@@ -916,6 +958,18 @@ impl RunTimeline {
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn hit_time_limit(&self) -> bool {
+        self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn jobs_known(&self) -> bool {
+        self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn seen_at(&self) -> &::aws_smithy_types::DateTime {
+        &self.seen_at
+    }
     /// どれかの job が runner を待っていた区間（始まりの順）。
     pub fn waiting(&self) -> &[crate::model::Span] {
         use std::ops::Deref;
@@ -931,6 +985,108 @@ impl RunTimeline {
     /// Creates a new builder-style object to manufacture [`RunTimeline`](crate::model::RunTimeline).
     pub fn builder() -> crate::model::run_timeline::Builder {
         crate::model::run_timeline::Builder::default()
+    }
+}
+
+/// repo 1 つの、run の一覧の取れ具合。
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct RepoListing {
+    /// repo の名: `<owner>
+    /// /
+    /// <name>
+    /// `（GitHub の名と同じ字。大文字と小文字は分けない）。
+    /// </name>
+    /// </owner>
+    pub name: ::std::string::String,
+    /// 最後に取り終わった一覧の、聞き始めの時刻。
+    pub listed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 次に聞く時刻。まだ 1 度も聞いていなければ無い。
+    pub next_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 続けて取れなかった数。
+    pub failures: i32,
+    /// 取れなかった訳。
+    pub error: ::std::option::Option<::std::string::String>,
+}
+impl RepoListing {
+    /// repo の名: `<owner>
+    /// /
+    /// <name>
+    /// `（GitHub の名と同じ字。大文字と小文字は分けない）。
+    /// </name>
+    /// </owner>
+    pub fn name(&self) -> &str {
+        use std::ops::Deref;
+        self.name.deref()
+    }
+    /// 最後に取り終わった一覧の、聞き始めの時刻。
+    pub fn listed_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.listed_at.as_ref()
+    }
+    /// 次に聞く時刻。まだ 1 度も聞いていなければ無い。
+    pub fn next_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.next_at.as_ref()
+    }
+    /// 続けて取れなかった数。
+    pub fn failures(&self) -> i32 {
+        self.failures
+    }
+    /// 取れなかった訳。
+    pub fn error(&self) -> ::std::option::Option<&str> {
+        self.error.as_deref()
+    }
+}
+impl RepoListing {
+    /// Creates a new builder-style object to manufacture [`RepoListing`](crate::model::RepoListing).
+    pub fn builder() -> crate::model::repo_listing::Builder {
+        crate::model::repo_listing::Builder::default()
+    }
+}
+
+/// 収集の状態と、その訳。
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct CollectorEvent {
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+    pub state: ::std::string::String,
+    /// この状態になった時刻。1 度も起きていなければ無い。
+    pub since: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+    pub reason: ::std::option::Option<::std::string::String>,
+    /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+    pub window_seconds: ::std::option::Option<i64>,
+    /// また聞く時刻。待っている時だけ。
+    pub resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+}
+impl CollectorEvent {
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+    pub fn state(&self) -> &str {
+        use std::ops::Deref;
+        self.state.deref()
+    }
+    /// この状態になった時刻。1 度も起きていなければ無い。
+    pub fn since(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.since.as_ref()
+    }
+    /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+    pub fn reason(&self) -> ::std::option::Option<&str> {
+        self.reason.as_deref()
+    }
+    /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+    pub fn window_seconds(&self) -> ::std::option::Option<i64> {
+        self.window_seconds
+    }
+    /// また聞く時刻。待っている時だけ。
+    pub fn resumes_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.resumes_at.as_ref()
+    }
+}
+impl CollectorEvent {
+    /// Creates a new builder-style object to manufacture [`CollectorEvent`](crate::model::CollectorEvent).
+    pub fn builder() -> crate::model::collector_event::Builder {
+        crate::model::collector_event::Builder::default()
     }
 }
 
@@ -1443,46 +1599,28 @@ pub mod run_attempt {
         MissingUrl,
         /// `started_at` was not provided but it is required when building `RunAttempt`.
         MissingStartedAt,
+        /// `hit_time_limit` was not provided but it is required when building `RunAttempt`.
+        MissingHitTimeLimit,
+        /// `jobs_known` was not provided but it is required when building `RunAttempt`.
+        MissingJobsKnown,
+        /// `seen_at` was not provided but it is required when building `RunAttempt`.
+        MissingSeenAt,
     }
     impl ::std::fmt::Display for ConstraintViolation {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self {
-                ConstraintViolation::MissingRepo => write!(
-                    f,
-                    "`repo` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingRunId => write!(
-                    f,
-                    "`run_id` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingAttempt => write!(
-                    f,
-                    "`attempt` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingRunNumber => write!(
-                    f,
-                    "`run_number` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingWorkflow => write!(
-                    f,
-                    "`workflow` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingEvent => write!(
-                    f,
-                    "`event` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingStatus => write!(
-                    f,
-                    "`status` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingUrl => write!(
-                    f,
-                    "`url` was not provided but it is required when building `RunAttempt`"
-                ),
-                ConstraintViolation::MissingStartedAt => write!(
-                    f,
-                    "`started_at` was not provided but it is required when building `RunAttempt`"
-                ),
+                ConstraintViolation::MissingRepo => write!(f, "`repo` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingRunId => write!(f, "`run_id` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingAttempt => write!(f, "`attempt` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingRunNumber => write!(f, "`run_number` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingWorkflow => write!(f, "`workflow` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingEvent => write!(f, "`event` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingStatus => write!(f, "`status` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingUrl => write!(f, "`url` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingStartedAt => write!(f, "`started_at` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingHitTimeLimit => write!(f, "`hit_time_limit` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingJobsKnown => write!(f, "`jobs_known` was not provided but it is required when building `RunAttempt`"),
+                ConstraintViolation::MissingSeenAt => write!(f, "`seen_at` was not provided but it is required when building `RunAttempt`"),
             }
         }
     }
@@ -1510,6 +1648,9 @@ pub mod run_attempt {
         pub(crate) url: ::std::option::Option<::std::string::String>,
         pub(crate) started_at: ::std::option::Option<::aws_smithy_types::DateTime>,
         pub(crate) ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) hit_time_limit: ::std::option::Option<bool>,
+        pub(crate) jobs_known: ::std::option::Option<bool>,
+        pub(crate) seen_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     }
     impl Builder {
         /// repo の名: `<owner>
@@ -1585,6 +1726,21 @@ pub mod run_attempt {
             self.ended_at = input;
             self
         }
+        /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+        pub fn hit_time_limit(mut self, input: bool) -> Self {
+            self.hit_time_limit = Some(input);
+            self
+        }
+        /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+        pub fn jobs_known(mut self, input: bool) -> Self {
+            self.jobs_known = Some(input);
+            self
+        }
+        /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+        pub fn seen_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+            self.seen_at = Some(input);
+            self
+        }
         /// Consumes the builder and constructs a [`RunAttempt`](crate::model::RunAttempt).
         ///
         /// The builder fails to construct a [`RunAttempt`](crate::model::RunAttempt) if you do not provide a value for all non-`Option`al members.
@@ -1613,6 +1769,13 @@ pub mod run_attempt {
                     .started_at
                     .ok_or(ConstraintViolation::MissingStartedAt)?,
                 ended_at: self.ended_at,
+                hit_time_limit: self
+                    .hit_time_limit
+                    .ok_or(ConstraintViolation::MissingHitTimeLimit)?,
+                jobs_known: self
+                    .jobs_known
+                    .ok_or(ConstraintViolation::MissingJobsKnown)?,
+                seen_at: self.seen_at.ok_or(ConstraintViolation::MissingSeenAt)?,
             })
         }
     }
@@ -1642,6 +1805,12 @@ pub mod run_detail {
         MissingUrl,
         /// `started_at` was not provided but it is required when building `RunDetail`.
         MissingStartedAt,
+        /// `hit_time_limit` was not provided but it is required when building `RunDetail`.
+        MissingHitTimeLimit,
+        /// `jobs_known` was not provided but it is required when building `RunDetail`.
+        MissingJobsKnown,
+        /// `seen_at` was not provided but it is required when building `RunDetail`.
+        MissingSeenAt,
         /// `waiting` was not provided but it is required when building `RunDetail`.
         MissingWaiting,
         /// `running` was not provided but it is required when building `RunDetail`.
@@ -1652,54 +1821,21 @@ pub mod run_detail {
     impl ::std::fmt::Display for ConstraintViolation {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self {
-                ConstraintViolation::MissingRepo => write!(
-                    f,
-                    "`repo` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingRunId => write!(
-                    f,
-                    "`run_id` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingAttempt => write!(
-                    f,
-                    "`attempt` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingRunNumber => write!(
-                    f,
-                    "`run_number` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingWorkflow => write!(
-                    f,
-                    "`workflow` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingEvent => write!(
-                    f,
-                    "`event` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingStatus => write!(
-                    f,
-                    "`status` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingUrl => write!(
-                    f,
-                    "`url` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingStartedAt => write!(
-                    f,
-                    "`started_at` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingWaiting => write!(
-                    f,
-                    "`waiting` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingRunning => write!(
-                    f,
-                    "`running` was not provided but it is required when building `RunDetail`"
-                ),
-                ConstraintViolation::MissingJobs => write!(
-                    f,
-                    "`jobs` was not provided but it is required when building `RunDetail`"
-                ),
+                ConstraintViolation::MissingRepo => write!(f, "`repo` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingRunId => write!(f, "`run_id` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingAttempt => write!(f, "`attempt` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingRunNumber => write!(f, "`run_number` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingWorkflow => write!(f, "`workflow` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingEvent => write!(f, "`event` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingStatus => write!(f, "`status` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingUrl => write!(f, "`url` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingStartedAt => write!(f, "`started_at` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingHitTimeLimit => write!(f, "`hit_time_limit` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingJobsKnown => write!(f, "`jobs_known` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingSeenAt => write!(f, "`seen_at` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingWaiting => write!(f, "`waiting` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingRunning => write!(f, "`running` was not provided but it is required when building `RunDetail`"),
+                ConstraintViolation::MissingJobs => write!(f, "`jobs` was not provided but it is required when building `RunDetail`"),
             }
         }
     }
@@ -1727,6 +1863,9 @@ pub mod run_detail {
         pub(crate) url: ::std::option::Option<::std::string::String>,
         pub(crate) started_at: ::std::option::Option<::aws_smithy_types::DateTime>,
         pub(crate) ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) hit_time_limit: ::std::option::Option<bool>,
+        pub(crate) jobs_known: ::std::option::Option<bool>,
+        pub(crate) seen_at: ::std::option::Option<::aws_smithy_types::DateTime>,
         pub(crate) waiting: ::std::option::Option<::std::vec::Vec<crate::model::Span>>,
         pub(crate) running: ::std::option::Option<::std::vec::Vec<crate::model::Span>>,
         pub(crate) jobs: ::std::option::Option<::std::vec::Vec<crate::model::Job>>,
@@ -1805,6 +1944,21 @@ pub mod run_detail {
             self.ended_at = input;
             self
         }
+        /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+        pub fn hit_time_limit(mut self, input: bool) -> Self {
+            self.hit_time_limit = Some(input);
+            self
+        }
+        /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+        pub fn jobs_known(mut self, input: bool) -> Self {
+            self.jobs_known = Some(input);
+            self
+        }
+        /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+        pub fn seen_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+            self.seen_at = Some(input);
+            self
+        }
         /// どれかの job が runner を待っていた区間（始まりの順）。
         pub fn waiting(mut self, input: ::std::vec::Vec<crate::model::Span>) -> Self {
             self.waiting = Some(input);
@@ -1848,6 +2002,13 @@ pub mod run_detail {
                     .started_at
                     .ok_or(ConstraintViolation::MissingStartedAt)?,
                 ended_at: self.ended_at,
+                hit_time_limit: self
+                    .hit_time_limit
+                    .ok_or(ConstraintViolation::MissingHitTimeLimit)?,
+                jobs_known: self
+                    .jobs_known
+                    .ok_or(ConstraintViolation::MissingJobsKnown)?,
+                seen_at: self.seen_at.ok_or(ConstraintViolation::MissingSeenAt)?,
                 waiting: self.waiting.ok_or(ConstraintViolation::MissingWaiting)?,
                 running: self.running.ok_or(ConstraintViolation::MissingRunning)?,
                 jobs: self.jobs.ok_or(ConstraintViolation::MissingJobs)?,
@@ -1880,6 +2041,12 @@ pub mod run_timeline {
         MissingUrl,
         /// `started_at` was not provided but it is required when building `RunTimeline`.
         MissingStartedAt,
+        /// `hit_time_limit` was not provided but it is required when building `RunTimeline`.
+        MissingHitTimeLimit,
+        /// `jobs_known` was not provided but it is required when building `RunTimeline`.
+        MissingJobsKnown,
+        /// `seen_at` was not provided but it is required when building `RunTimeline`.
+        MissingSeenAt,
         /// `waiting` was not provided but it is required when building `RunTimeline`.
         MissingWaiting,
         /// `running` was not provided but it is required when building `RunTimeline`.
@@ -1888,50 +2055,20 @@ pub mod run_timeline {
     impl ::std::fmt::Display for ConstraintViolation {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self {
-                ConstraintViolation::MissingRepo => write!(
-                    f,
-                    "`repo` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingRunId => write!(
-                    f,
-                    "`run_id` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingAttempt => write!(
-                    f,
-                    "`attempt` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingRunNumber => write!(
-                    f,
-                    "`run_number` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingWorkflow => write!(
-                    f,
-                    "`workflow` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingEvent => write!(
-                    f,
-                    "`event` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingStatus => write!(
-                    f,
-                    "`status` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingUrl => write!(
-                    f,
-                    "`url` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingStartedAt => write!(
-                    f,
-                    "`started_at` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingWaiting => write!(
-                    f,
-                    "`waiting` was not provided but it is required when building `RunTimeline`"
-                ),
-                ConstraintViolation::MissingRunning => write!(
-                    f,
-                    "`running` was not provided but it is required when building `RunTimeline`"
-                ),
+                ConstraintViolation::MissingRepo => write!(f, "`repo` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingRunId => write!(f, "`run_id` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingAttempt => write!(f, "`attempt` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingRunNumber => write!(f, "`run_number` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingWorkflow => write!(f, "`workflow` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingEvent => write!(f, "`event` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingStatus => write!(f, "`status` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingUrl => write!(f, "`url` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingStartedAt => write!(f, "`started_at` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingHitTimeLimit => write!(f, "`hit_time_limit` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingJobsKnown => write!(f, "`jobs_known` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingSeenAt => write!(f, "`seen_at` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingWaiting => write!(f, "`waiting` was not provided but it is required when building `RunTimeline`"),
+                ConstraintViolation::MissingRunning => write!(f, "`running` was not provided but it is required when building `RunTimeline`"),
             }
         }
     }
@@ -1959,6 +2096,9 @@ pub mod run_timeline {
         pub(crate) url: ::std::option::Option<::std::string::String>,
         pub(crate) started_at: ::std::option::Option<::aws_smithy_types::DateTime>,
         pub(crate) ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) hit_time_limit: ::std::option::Option<bool>,
+        pub(crate) jobs_known: ::std::option::Option<bool>,
+        pub(crate) seen_at: ::std::option::Option<::aws_smithy_types::DateTime>,
         pub(crate) waiting: ::std::option::Option<::std::vec::Vec<crate::model::Span>>,
         pub(crate) running: ::std::option::Option<::std::vec::Vec<crate::model::Span>>,
     }
@@ -2036,6 +2176,21 @@ pub mod run_timeline {
             self.ended_at = input;
             self
         }
+        /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+        pub fn hit_time_limit(mut self, input: bool) -> Self {
+            self.hit_time_limit = Some(input);
+            self
+        }
+        /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+        pub fn jobs_known(mut self, input: bool) -> Self {
+            self.jobs_known = Some(input);
+            self
+        }
+        /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+        pub fn seen_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+            self.seen_at = Some(input);
+            self
+        }
         /// どれかの job が runner を待っていた区間（始まりの順）。
         pub fn waiting(mut self, input: ::std::vec::Vec<crate::model::Span>) -> Self {
             self.waiting = Some(input);
@@ -2074,8 +2229,201 @@ pub mod run_timeline {
                     .started_at
                     .ok_or(ConstraintViolation::MissingStartedAt)?,
                 ended_at: self.ended_at,
+                hit_time_limit: self
+                    .hit_time_limit
+                    .ok_or(ConstraintViolation::MissingHitTimeLimit)?,
+                jobs_known: self
+                    .jobs_known
+                    .ok_or(ConstraintViolation::MissingJobsKnown)?,
+                seen_at: self.seen_at.ok_or(ConstraintViolation::MissingSeenAt)?,
                 waiting: self.waiting.ok_or(ConstraintViolation::MissingWaiting)?,
                 running: self.running.ok_or(ConstraintViolation::MissingRunning)?,
+            })
+        }
+    }
+}
+/// See [`RepoListing`](crate::model::RepoListing).
+pub mod repo_listing {
+
+    #[derive(::std::cmp::PartialEq, ::std::fmt::Debug)]
+    /// Holds one variant for each of the ways the builder can fail.
+    #[allow(clippy::enum_variant_names)]
+    pub enum ConstraintViolation {
+        /// `name` was not provided but it is required when building `RepoListing`.
+        MissingName,
+        /// `failures` was not provided but it is required when building `RepoListing`.
+        MissingFailures,
+    }
+    impl ::std::fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ConstraintViolation::MissingName => write!(
+                    f,
+                    "`name` was not provided but it is required when building `RepoListing`"
+                ),
+                ConstraintViolation::MissingFailures => write!(
+                    f,
+                    "`failures` was not provided but it is required when building `RepoListing`"
+                ),
+            }
+        }
+    }
+    impl ::std::error::Error for ConstraintViolation {}
+    impl ::std::convert::TryFrom<Builder> for crate::model::RepoListing {
+        type Error = ConstraintViolation;
+
+        fn try_from(builder: Builder) -> ::std::result::Result<Self, Self::Error> {
+            builder.build()
+        }
+    }
+    /// A builder for [`RepoListing`](crate::model::RepoListing).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {
+        pub(crate) name: ::std::option::Option<::std::string::String>,
+        pub(crate) listed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) next_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) failures: ::std::option::Option<i32>,
+        pub(crate) error: ::std::option::Option<::std::string::String>,
+    }
+    impl Builder {
+        /// repo の名: `<owner>
+        /// /
+        /// <name>
+        /// `（GitHub の名と同じ字。大文字と小文字は分けない）。
+        /// </name>
+        /// </owner>
+        pub fn name(mut self, input: ::std::string::String) -> Self {
+            self.name = Some(input);
+            self
+        }
+        /// 最後に取り終わった一覧の、聞き始めの時刻。
+        pub fn listed_at(
+            mut self,
+            input: ::std::option::Option<::aws_smithy_types::DateTime>,
+        ) -> Self {
+            self.listed_at = input;
+            self
+        }
+        /// 次に聞く時刻。まだ 1 度も聞いていなければ無い。
+        pub fn next_at(
+            mut self,
+            input: ::std::option::Option<::aws_smithy_types::DateTime>,
+        ) -> Self {
+            self.next_at = input;
+            self
+        }
+        /// 続けて取れなかった数。
+        pub fn failures(mut self, input: i32) -> Self {
+            self.failures = Some(input);
+            self
+        }
+        /// 取れなかった訳。
+        pub fn error(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+            self.error = input;
+            self
+        }
+        /// Consumes the builder and constructs a [`RepoListing`](crate::model::RepoListing).
+        ///
+        /// The builder fails to construct a [`RepoListing`](crate::model::RepoListing) if you do not provide a value for all non-`Option`al members.
+        ///
+        pub fn build(self) -> Result<crate::model::RepoListing, ConstraintViolation> {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(
+            self,
+        ) -> Result<crate::model::RepoListing, ConstraintViolation> {
+            Ok(crate::model::RepoListing {
+                name: self.name.ok_or(ConstraintViolation::MissingName)?,
+                listed_at: self.listed_at,
+                next_at: self.next_at,
+                failures: self.failures.ok_or(ConstraintViolation::MissingFailures)?,
+                error: self.error,
+            })
+        }
+    }
+}
+/// See [`CollectorEvent`](crate::model::CollectorEvent).
+pub mod collector_event {
+
+    #[derive(::std::cmp::PartialEq, ::std::fmt::Debug)]
+    /// Holds one variant for each of the ways the builder can fail.
+    #[allow(clippy::enum_variant_names)]
+    pub enum ConstraintViolation {
+        /// `state` was not provided but it is required when building `CollectorEvent`.
+        MissingState,
+    }
+    impl ::std::fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ConstraintViolation::MissingState => write!(
+                    f,
+                    "`state` was not provided but it is required when building `CollectorEvent`"
+                ),
+            }
+        }
+    }
+    impl ::std::error::Error for ConstraintViolation {}
+    impl ::std::convert::TryFrom<Builder> for crate::model::CollectorEvent {
+        type Error = ConstraintViolation;
+
+        fn try_from(builder: Builder) -> ::std::result::Result<Self, Self::Error> {
+            builder.build()
+        }
+    }
+    /// A builder for [`CollectorEvent`](crate::model::CollectorEvent).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {
+        pub(crate) state: ::std::option::Option<::std::string::String>,
+        pub(crate) since: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) reason: ::std::option::Option<::std::string::String>,
+        pub(crate) window_seconds: ::std::option::Option<i64>,
+        pub(crate) resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    }
+    impl Builder {
+        /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+        pub fn state(mut self, input: ::std::string::String) -> Self {
+            self.state = Some(input);
+            self
+        }
+        /// この状態になった時刻。1 度も起きていなければ無い。
+        pub fn since(mut self, input: ::std::option::Option<::aws_smithy_types::DateTime>) -> Self {
+            self.since = input;
+            self
+        }
+        /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+        pub fn reason(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+            self.reason = input;
+            self
+        }
+        /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+        pub fn window_seconds(mut self, input: ::std::option::Option<i64>) -> Self {
+            self.window_seconds = input;
+            self
+        }
+        /// また聞く時刻。待っている時だけ。
+        pub fn resumes_at(
+            mut self,
+            input: ::std::option::Option<::aws_smithy_types::DateTime>,
+        ) -> Self {
+            self.resumes_at = input;
+            self
+        }
+        /// Consumes the builder and constructs a [`CollectorEvent`](crate::model::CollectorEvent).
+        ///
+        /// The builder fails to construct a [`CollectorEvent`](crate::model::CollectorEvent) if you do not provide a value for all non-`Option`al members.
+        ///
+        pub fn build(self) -> Result<crate::model::CollectorEvent, ConstraintViolation> {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(
+            self,
+        ) -> Result<crate::model::CollectorEvent, ConstraintViolation> {
+            Ok(crate::model::CollectorEvent {
+                state: self.state.ok_or(ConstraintViolation::MissingState)?,
+                since: self.since,
+                reason: self.reason,
+                window_seconds: self.window_seconds,
+                resumes_at: self.resumes_at,
             })
         }
     }

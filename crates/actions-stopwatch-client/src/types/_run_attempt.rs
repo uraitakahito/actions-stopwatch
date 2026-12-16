@@ -35,6 +35,12 @@ pub struct RunAttempt {
     pub started_at: ::aws_smithy_types::DateTime,
     /// 最後の job の終わり（job が無い試みでは、run が最後に変わった時）。終わっていなければ無い。
     pub ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub hit_time_limit: bool,
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub jobs_known: bool,
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub seen_at: ::aws_smithy_types::DateTime,
 }
 impl RunAttempt {
     /// repo の名: `<owner>
@@ -99,6 +105,18 @@ impl RunAttempt {
     pub fn ended_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.ended_at.as_ref()
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn hit_time_limit(&self) -> bool {
+        self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn jobs_known(&self) -> bool {
+        self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn seen_at(&self) -> &::aws_smithy_types::DateTime {
+        &self.seen_at
+    }
 }
 impl RunAttempt {
     /// Creates a new builder-style object to manufacture [`RunAttempt`](crate::types::RunAttempt).
@@ -126,6 +144,9 @@ pub struct RunAttemptBuilder {
     pub(crate) url: ::std::option::Option<::std::string::String>,
     pub(crate) started_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) ended_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) hit_time_limit: ::std::option::Option<bool>,
+    pub(crate) jobs_known: ::std::option::Option<bool>,
+    pub(crate) seen_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl RunAttemptBuilder {
     /// repo の名: `<owner>
@@ -340,6 +361,54 @@ impl RunAttemptBuilder {
     pub fn get_ended_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.ended_at
     }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    /// This field is required.
+    pub fn hit_time_limit(mut self, input: bool) -> Self {
+        self.hit_time_limit = ::std::option::Option::Some(input);
+        self
+    }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn set_hit_time_limit(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.hit_time_limit = input;
+        self
+    }
+    /// 時間の上限（`timeout-minutes`）で切られた job が在るか。GitHub の `conclusion` は、ただの取り消しと同じ `cancelled`。
+    pub fn get_hit_time_limit(&self) -> &::std::option::Option<bool> {
+        &self.hit_time_limit
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    /// This field is required.
+    pub fn jobs_known(mut self, input: bool) -> Self {
+        self.jobs_known = ::std::option::Option::Some(input);
+        self
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn set_jobs_known(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.jobs_known = input;
+        self
+    }
+    /// 今の `status`・`conclusion` になってから、job を聞いたか。`false` の間は、区間が空か、前に聞いた時の物。
+    pub fn get_jobs_known(&self) -> &::std::option::Option<bool> {
+        &self.jobs_known
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    /// This field is required.
+    pub fn seen_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.seen_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn set_seen_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.seen_at = input;
+        self
+    }
+    /// GitHub から最後に受け取った時刻。終わっていない試みは、この時刻まで続いていたと分かっている。
+    pub fn get_seen_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.seen_at
+    }
     /// Consumes the builder and constructs a [`RunAttempt`](crate::types::RunAttempt).
     /// This method will fail if any of the following fields are not set:
     /// - [`repo`](crate::types::builders::RunAttemptBuilder::repo)
@@ -351,6 +420,9 @@ impl RunAttemptBuilder {
     /// - [`status`](crate::types::builders::RunAttemptBuilder::status)
     /// - [`url`](crate::types::builders::RunAttemptBuilder::url)
     /// - [`started_at`](crate::types::builders::RunAttemptBuilder::started_at)
+    /// - [`hit_time_limit`](crate::types::builders::RunAttemptBuilder::hit_time_limit)
+    /// - [`jobs_known`](crate::types::builders::RunAttemptBuilder::jobs_known)
+    /// - [`seen_at`](crate::types::builders::RunAttemptBuilder::seen_at)
     pub fn build(
         self,
     ) -> ::std::result::Result<
@@ -416,6 +488,24 @@ impl RunAttemptBuilder {
                 )
             })?,
             ended_at: self.ended_at,
+            hit_time_limit: self.hit_time_limit.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "hit_time_limit",
+                    "hit_time_limit was not specified but it is required when building RunAttempt",
+                )
+            })?,
+            jobs_known: self.jobs_known.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "jobs_known",
+                    "jobs_known was not specified but it is required when building RunAttempt",
+                )
+            })?,
+            seen_at: self.seen_at.ok_or_else(|| {
+                ::aws_smithy_types::error::operation::BuildError::missing_field(
+                    "seen_at",
+                    "seen_at was not specified but it is required when building RunAttempt",
+                )
+            })?,
         })
     }
 }

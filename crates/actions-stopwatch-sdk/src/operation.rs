@@ -822,6 +822,9 @@ mod list_run_timelines_test {
                     ended_at: ::std::option::Option::Some(
                         ::aws_smithy_types::DateTime::from_fractional_secs(1797465660, 0_f64),
                     ),
+                    hit_time_limit: false,
+                    jobs_known: true,
+                    seen_at: ::aws_smithy_types::DateTime::from_fractional_secs(1797465720, 0_f64),
                     waiting: vec![crate::model::Span {
                         start: ::aws_smithy_types::DateTime::from_fractional_secs(
                             1797465600, 0_f64,
@@ -851,6 +854,9 @@ mod list_run_timelines_test {
                     started_at: ::aws_smithy_types::DateTime::from_fractional_secs(
                         1797465630, 0_f64,
                     ),
+                    hit_time_limit: false,
+                    jobs_known: false,
+                    seen_at: ::aws_smithy_types::DateTime::from_fractional_secs(1797465720, 0_f64),
                     waiting: vec![],
                     running: vec![],
                     branch: ::std::option::Option::None,
@@ -880,7 +886,209 @@ mod list_run_timelines_test {
             .expect("unable to collect body")
             .to_bytes();
         ::aws_smithy_protocol_test::assert_ok(
-        ::aws_smithy_protocol_test::validate_body(&body, "{\"timelines\":[\n  {\"repo\":\"octo/hello\",\"runId\":9,\"attempt\":2,\"runNumber\":7,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"branch\":\"main\",\"commitTitle\":\"Fix\",\"status\":\"completed\",\"conclusion\":\"success\",\n   \"url\":\"https://github.com/octo/hello/actions/runs/9\",\n   \"startedAt\":\"2026-12-17T00:00:00Z\",\"endedAt\":\"2026-12-17T00:01:00Z\",\n   \"waiting\":[{\"start\":\"2026-12-17T00:00:00Z\",\"end\":\"2026-12-17T00:00:10Z\"}],\n   \"running\":[{\"start\":\"2026-12-17T00:00:10Z\",\"end\":\"2026-12-17T00:01:00Z\"}]},\n  {\"repo\":\"octo/hello\",\"runId\":10,\"attempt\":1,\"runNumber\":8,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"status\":\"in_progress\",\"url\":\"https://github.com/octo/hello/actions/runs/10\",\n   \"startedAt\":\"2026-12-17T00:00:30Z\",\"waiting\":[],\"running\":[]}\n]}", ::aws_smithy_protocol_test::MediaType::from("application/json"))
+        ::aws_smithy_protocol_test::validate_body(&body, "{\"timelines\":[\n  {\"repo\":\"octo/hello\",\"runId\":9,\"attempt\":2,\"runNumber\":7,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"branch\":\"main\",\"commitTitle\":\"Fix\",\"status\":\"completed\",\"conclusion\":\"success\",\n   \"url\":\"https://github.com/octo/hello/actions/runs/9\",\n   \"startedAt\":\"2026-12-17T00:00:00Z\",\"endedAt\":\"2026-12-17T00:01:00Z\",\n   \"hitTimeLimit\":false,\"jobsKnown\":true,\"seenAt\":\"2026-12-17T00:02:00Z\",\n   \"waiting\":[{\"start\":\"2026-12-17T00:00:00Z\",\"end\":\"2026-12-17T00:00:10Z\"}],\n   \"running\":[{\"start\":\"2026-12-17T00:00:10Z\",\"end\":\"2026-12-17T00:01:00Z\"}]},\n  {\"repo\":\"octo/hello\",\"runId\":10,\"attempt\":1,\"runNumber\":8,\"workflow\":\".github/workflows/ci.yml\",\"event\":\"push\",\n   \"status\":\"in_progress\",\"url\":\"https://github.com/octo/hello/actions/runs/10\",\n   \"startedAt\":\"2026-12-17T00:00:30Z\",\"hitTimeLimit\":false,\"jobsKnown\":false,\"seenAt\":\"2026-12-17T00:02:00Z\",\n   \"waiting\":[],\"running\":[]}\n]}", ::aws_smithy_protocol_test::MediaType::from("application/json"))
         );
+    }
+}
+
+::pin_project_lite::pin_project! {
+    /// A [`Future`](std::future::Future) aggregating the body bytes of a [`Request`] and constructing the
+    /// [`GetCollectorStateInput`](crate::input::GetCollectorStateInput) using modelled bindings.
+    pub struct GetCollectorStateInputFuture {
+        inner: std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::input::GetCollectorStateInput, ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError>> + Send>>
+    }
+}
+
+impl std::future::Future for GetCollectorStateInputFuture {
+    type Output = Result<
+        crate::input::GetCollectorStateInput,
+        ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError,
+    >;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let this = self.project();
+        this.inner.as_mut().poll(cx)
+    }
+}
+
+impl<B>
+    ::aws_smithy_http_server::request::FromRequest<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+        B,
+    > for crate::input::GetCollectorStateInput
+where
+    B: ::aws_smithy_http_server::body::HttpBody + Send,
+    B: 'static,
+
+    B::Data: Send,
+    ::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection:
+        From<<B as ::aws_smithy_http_server::body::HttpBody>::Error>,
+{
+    type Rejection = ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError;
+    type Future = GetCollectorStateInputFuture;
+
+    fn from_request(request: ::http_1x::Request<B>) -> Self::Future {
+        let fut = async move {
+            if !::aws_smithy_http_server::protocol::accept_header_classifier(
+                request.headers(),
+                &crate::mimes::CONTENT_TYPE_APPLICATION_JSON,
+            ) {
+                return Err(::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection::NotAcceptable);
+            }
+            crate::protocol_serde::shape_get_collector_state::de_get_collector_state_http_request(
+                request,
+            )
+            .await
+        };
+        use ::futures_util::future::TryFutureExt;
+        let fut = fut.map_err(
+            |e: ::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection| {
+                ::tracing::debug!(error = %e, "failed to deserialize request");
+                ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(
+                    e,
+                )
+            },
+        );
+        GetCollectorStateInputFuture {
+            inner: Box::pin(fut),
+        }
+    }
+}
+impl
+    ::aws_smithy_http_server::response::IntoResponse<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+    > for crate::output::GetCollectorStateOutput
+{
+    fn into_response(self) -> ::aws_smithy_http_server::response::Response {
+        match crate::protocol_serde::shape_get_collector_state::ser_get_collector_state_http_response(self) {
+                        Ok(response) => response,
+                        Err(e) => {
+                            ::tracing::error!(error = %e, "failed to serialize response");
+                            ::aws_smithy_http_server::response::IntoResponse::<::aws_smithy_http_server::protocol::rest_json_1::RestJson1>::into_response(::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(e))
+                        }
+                    }
+    }
+}
+impl
+    ::aws_smithy_http_server::response::IntoResponse<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+    > for crate::error::GetCollectorStateError
+{
+    fn into_response(self) -> ::aws_smithy_http_server::response::Response {
+        match crate::protocol_serde::shape_get_collector_state::ser_get_collector_state_http_error(
+            &self,
+        ) {
+            Ok(mut response) => {
+                response.extensions_mut().insert(
+                    ::aws_smithy_http_server::extension::ModeledErrorExtension::new(self.name()),
+                );
+                response
+            }
+            Err(e) => {
+                ::tracing::error!(error = %e, "failed to serialize response");
+                ::aws_smithy_http_server::response::IntoResponse::<::aws_smithy_http_server::protocol::rest_json_1::RestJson1>::into_response(::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(e))
+            }
+        }
+    }
+}
+
+::pin_project_lite::pin_project! {
+    /// A [`Future`](std::future::Future) aggregating the body bytes of a [`Request`] and constructing the
+    /// [`ListCollectorEventsInput`](crate::input::ListCollectorEventsInput) using modelled bindings.
+    pub struct ListCollectorEventsInputFuture {
+        inner: std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::input::ListCollectorEventsInput, ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError>> + Send>>
+    }
+}
+
+impl std::future::Future for ListCollectorEventsInputFuture {
+    type Output = Result<
+        crate::input::ListCollectorEventsInput,
+        ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError,
+    >;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let this = self.project();
+        this.inner.as_mut().poll(cx)
+    }
+}
+
+impl<B>
+    ::aws_smithy_http_server::request::FromRequest<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+        B,
+    > for crate::input::ListCollectorEventsInput
+where
+    B: ::aws_smithy_http_server::body::HttpBody + Send,
+    B: 'static,
+
+    B::Data: Send,
+    ::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection:
+        From<<B as ::aws_smithy_http_server::body::HttpBody>::Error>,
+{
+    type Rejection = ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError;
+    type Future = ListCollectorEventsInputFuture;
+
+    fn from_request(request: ::http_1x::Request<B>) -> Self::Future {
+        let fut = async move {
+            if !::aws_smithy_http_server::protocol::accept_header_classifier(
+                request.headers(),
+                &crate::mimes::CONTENT_TYPE_APPLICATION_JSON,
+            ) {
+                return Err(::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection::NotAcceptable);
+            }
+            crate::protocol_serde::shape_list_collector_events::de_list_collector_events_http_request(request)
+                            .await
+        };
+        use ::futures_util::future::TryFutureExt;
+        let fut = fut.map_err(
+            |e: ::aws_smithy_http_server::protocol::rest_json_1::rejection::RequestRejection| {
+                ::tracing::debug!(error = %e, "failed to deserialize request");
+                ::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(
+                    e,
+                )
+            },
+        );
+        ListCollectorEventsInputFuture {
+            inner: Box::pin(fut),
+        }
+    }
+}
+impl
+    ::aws_smithy_http_server::response::IntoResponse<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+    > for crate::output::ListCollectorEventsOutput
+{
+    fn into_response(self) -> ::aws_smithy_http_server::response::Response {
+        match crate::protocol_serde::shape_list_collector_events::ser_list_collector_events_http_response(self) {
+                        Ok(response) => response,
+                        Err(e) => {
+                            ::tracing::error!(error = %e, "failed to serialize response");
+                            ::aws_smithy_http_server::response::IntoResponse::<::aws_smithy_http_server::protocol::rest_json_1::RestJson1>::into_response(::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(e))
+                        }
+                    }
+    }
+}
+impl
+    ::aws_smithy_http_server::response::IntoResponse<
+        ::aws_smithy_http_server::protocol::rest_json_1::RestJson1,
+    > for crate::error::ListCollectorEventsError
+{
+    fn into_response(self) -> ::aws_smithy_http_server::response::Response {
+        match crate::protocol_serde::shape_list_collector_events::ser_list_collector_events_http_error(&self) {
+            Ok(mut response) => {
+                response.extensions_mut().insert(::aws_smithy_http_server::extension::ModeledErrorExtension::new(self.name()));
+                response
+            },
+            Err(e) => {
+                ::tracing::error!(error = %e, "failed to serialize response");
+                ::aws_smithy_http_server::response::IntoResponse::<::aws_smithy_http_server::protocol::rest_json_1::RestJson1>::into_response(::aws_smithy_http_server::protocol::rest_json_1::runtime_error::RuntimeError::from(e))
+            }
+        }
     }
 }

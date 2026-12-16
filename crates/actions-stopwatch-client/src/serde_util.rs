@@ -35,6 +35,18 @@ pub(crate) fn unavailable_correct_errors(
     builder
 }
 
+pub(crate) fn get_collector_state_output_output_correct_errors(
+    mut builder: crate::operation::get_collector_state::builders::GetCollectorStateOutputBuilder,
+) -> crate::operation::get_collector_state::builders::GetCollectorStateOutputBuilder {
+    if builder.state.is_none() {
+        builder.state = Some(Default::default())
+    }
+    if builder.repos.is_none() {
+        builder.repos = Some(Default::default())
+    }
+    builder
+}
+
 pub(crate) fn get_health_output_output_correct_errors(
     mut builder: crate::operation::get_health::builders::GetHealthOutputBuilder,
 ) -> crate::operation::get_health::builders::GetHealthOutputBuilder {
@@ -73,6 +85,15 @@ pub(crate) fn get_run_output_output_correct_errors(
 ) -> crate::operation::get_run::builders::GetRunOutputBuilder {
     if builder.attempts.is_none() {
         builder.attempts = Some(Default::default())
+    }
+    builder
+}
+
+pub(crate) fn list_collector_events_output_output_correct_errors(
+    mut builder: crate::operation::list_collector_events::builders::ListCollectorEventsOutputBuilder,
+) -> crate::operation::list_collector_events::builders::ListCollectorEventsOutputBuilder {
+    if builder.events.is_none() {
+        builder.events = Some(Default::default())
     }
     builder
 }
@@ -125,6 +146,27 @@ pub(crate) fn repo_correct_errors(
     builder
 }
 
+pub(crate) fn collector_event_correct_errors(
+    mut builder: crate::types::builders::CollectorEventBuilder,
+) -> crate::types::builders::CollectorEventBuilder {
+    if builder.state.is_none() {
+        builder.state = Some(Default::default())
+    }
+    builder
+}
+
+pub(crate) fn repo_listing_correct_errors(
+    mut builder: crate::types::builders::RepoListingBuilder,
+) -> crate::types::builders::RepoListingBuilder {
+    if builder.name.is_none() {
+        builder.name = Some(Default::default())
+    }
+    if builder.failures.is_none() {
+        builder.failures = Some(Default::default())
+    }
+    builder
+}
+
 pub(crate) fn run_attempt_correct_errors(
     mut builder: crate::types::builders::RunAttemptBuilder,
 ) -> crate::types::builders::RunAttemptBuilder {
@@ -154,6 +196,15 @@ pub(crate) fn run_attempt_correct_errors(
     }
     if builder.started_at.is_none() {
         builder.started_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.hit_time_limit.is_none() {
+        builder.hit_time_limit = Some(Default::default())
+    }
+    if builder.jobs_known.is_none() {
+        builder.jobs_known = Some(Default::default())
+    }
+    if builder.seen_at.is_none() {
+        builder.seen_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
     }
     builder
 }
@@ -187,6 +238,15 @@ pub(crate) fn run_detail_correct_errors(
     }
     if builder.started_at.is_none() {
         builder.started_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.hit_time_limit.is_none() {
+        builder.hit_time_limit = Some(Default::default())
+    }
+    if builder.jobs_known.is_none() {
+        builder.jobs_known = Some(Default::default())
+    }
+    if builder.seen_at.is_none() {
+        builder.seen_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
     }
     if builder.waiting.is_none() {
         builder.waiting = Some(Default::default())
@@ -229,6 +289,15 @@ pub(crate) fn run_timeline_correct_errors(
     }
     if builder.started_at.is_none() {
         builder.started_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.hit_time_limit.is_none() {
+        builder.hit_time_limit = Some(Default::default())
+    }
+    if builder.jobs_known.is_none() {
+        builder.jobs_known = Some(Default::default())
+    }
+    if builder.seen_at.is_none() {
+        builder.seen_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
     }
     if builder.waiting.is_none() {
         builder.waiting = Some(Default::default())

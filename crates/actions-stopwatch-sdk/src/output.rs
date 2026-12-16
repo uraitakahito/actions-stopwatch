@@ -166,6 +166,93 @@ impl ListRunTimelinesOutput {
         crate::output::list_run_timelines_output::Builder::default()
     }
 }
+
+/// 収集の状態と、その訳。
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct GetCollectorStateOutput {
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+    pub state: ::std::string::String,
+    /// この状態になった時刻。1 度も起きていなければ無い。
+    pub since: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+    pub reason: ::std::option::Option<::std::string::String>,
+    /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+    pub window_seconds: ::std::option::Option<i64>,
+    /// また聞く時刻。待っている時だけ。
+    pub resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 収集が最後に動いていた時刻。1 度も起きていなければ無い。
+    pub heartbeat_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 測っている repo を、名の順に。
+    pub repos: ::std::vec::Vec<crate::model::RepoListing>,
+}
+impl GetCollectorStateOutput {
+    /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+    pub fn state(&self) -> &str {
+        use std::ops::Deref;
+        self.state.deref()
+    }
+    /// この状態になった時刻。1 度も起きていなければ無い。
+    pub fn since(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.since.as_ref()
+    }
+    /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+    pub fn reason(&self) -> ::std::option::Option<&str> {
+        self.reason.as_deref()
+    }
+    /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+    pub fn window_seconds(&self) -> ::std::option::Option<i64> {
+        self.window_seconds
+    }
+    /// また聞く時刻。待っている時だけ。
+    pub fn resumes_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.resumes_at.as_ref()
+    }
+    /// 収集が最後に動いていた時刻。1 度も起きていなければ無い。
+    pub fn heartbeat_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.heartbeat_at.as_ref()
+    }
+    /// 測っている repo を、名の順に。
+    pub fn repos(&self) -> &[crate::model::RepoListing] {
+        use std::ops::Deref;
+        self.repos.deref()
+    }
+}
+impl GetCollectorStateOutput {
+    /// Creates a new builder-style object to manufacture [`GetCollectorStateOutput`](crate::output::GetCollectorStateOutput).
+    pub fn builder() -> crate::output::get_collector_state_output::Builder {
+        crate::output::get_collector_state_output::Builder::default()
+    }
+}
+
+#[allow(missing_docs)] // documentation missing in model
+#[derive(
+    ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
+)]
+pub struct ListCollectorEventsOutput {
+    #[allow(missing_docs)] // documentation missing in model
+    pub events: ::std::vec::Vec<crate::model::CollectorEvent>,
+    /// 続きがあれば、その印。
+    pub next_token: ::std::option::Option<::std::string::String>,
+}
+impl ListCollectorEventsOutput {
+    #[allow(missing_docs)] // documentation missing in model
+    pub fn events(&self) -> &[crate::model::CollectorEvent] {
+        use std::ops::Deref;
+        self.events.deref()
+    }
+    /// 続きがあれば、その印。
+    pub fn next_token(&self) -> ::std::option::Option<&str> {
+        self.next_token.as_deref()
+    }
+}
+impl ListCollectorEventsOutput {
+    /// Creates a new builder-style object to manufacture [`ListCollectorEventsOutput`](crate::output::ListCollectorEventsOutput).
+    pub fn builder() -> crate::output::list_collector_events_output::Builder {
+        crate::output::list_collector_events_output::Builder::default()
+    }
+}
 /// See [`GetHealthOutput`](crate::output::GetHealthOutput).
 pub mod get_health_output {
 
@@ -551,6 +638,170 @@ pub mod list_run_timelines_output {
                 timelines: self
                     .timelines
                     .ok_or(ConstraintViolation::MissingTimelines)?,
+                next_token: self.next_token,
+            })
+        }
+    }
+}
+/// See [`GetCollectorStateOutput`](crate::output::GetCollectorStateOutput).
+pub mod get_collector_state_output {
+
+    #[derive(::std::cmp::PartialEq, ::std::fmt::Debug)]
+    /// Holds one variant for each of the ways the builder can fail.
+    #[allow(clippy::enum_variant_names)]
+    pub enum ConstraintViolation {
+        /// `state` was not provided but it is required when building `GetCollectorStateOutput`.
+        MissingState,
+        /// `repos` was not provided but it is required when building `GetCollectorStateOutput`.
+        MissingRepos,
+    }
+    impl ::std::fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ConstraintViolation::MissingState => write!(f, "`state` was not provided but it is required when building `GetCollectorStateOutput`"),
+                ConstraintViolation::MissingRepos => write!(f, "`repos` was not provided but it is required when building `GetCollectorStateOutput`"),
+            }
+        }
+    }
+    impl ::std::error::Error for ConstraintViolation {}
+    impl ::std::convert::TryFrom<Builder> for crate::output::GetCollectorStateOutput {
+        type Error = ConstraintViolation;
+
+        fn try_from(builder: Builder) -> ::std::result::Result<Self, Self::Error> {
+            builder.build()
+        }
+    }
+    /// A builder for [`GetCollectorStateOutput`](crate::output::GetCollectorStateOutput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {
+        pub(crate) state: ::std::option::Option<::std::string::String>,
+        pub(crate) since: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) reason: ::std::option::Option<::std::string::String>,
+        pub(crate) window_seconds: ::std::option::Option<i64>,
+        pub(crate) resumes_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) heartbeat_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+        pub(crate) repos: ::std::option::Option<::std::vec::Vec<crate::model::RepoListing>>,
+    }
+    impl Builder {
+        /// `running`・`waiting`（GitHub に聞くのを控えている）・`stopped`。 `running` でも、取れていない repo はありうる（その repo だけが断られている など）。repo の `failures` も見る。
+        pub fn state(mut self, input: ::std::string::String) -> Self {
+            self.state = Some(input);
+            self
+        }
+        /// この状態になった時刻。1 度も起きていなければ無い。
+        pub fn since(mut self, input: ::std::option::Option<::aws_smithy_types::DateTime>) -> Self {
+            self.since = input;
+            self
+        }
+        /// 待っている訳: `call_limit`（自分で決めた要求の上限）・`retry_after`・`nearly_spent`・`refused`（GitHub の上限）・ `github_failing`・`unauthorized`（認証が通らない）。 止まっている訳: `signal`（止められた）・`heartbeat_lost`（合図なしに途絶えた）・`never_started`。
+        pub fn reason(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+            self.reason = input;
+            self
+        }
+        /// `call_limit` で、いっぱいになった窓の長さ（秒）。
+        pub fn window_seconds(mut self, input: ::std::option::Option<i64>) -> Self {
+            self.window_seconds = input;
+            self
+        }
+        /// また聞く時刻。待っている時だけ。
+        pub fn resumes_at(
+            mut self,
+            input: ::std::option::Option<::aws_smithy_types::DateTime>,
+        ) -> Self {
+            self.resumes_at = input;
+            self
+        }
+        /// 収集が最後に動いていた時刻。1 度も起きていなければ無い。
+        pub fn heartbeat_at(
+            mut self,
+            input: ::std::option::Option<::aws_smithy_types::DateTime>,
+        ) -> Self {
+            self.heartbeat_at = input;
+            self
+        }
+        /// 測っている repo を、名の順に。
+        pub fn repos(mut self, input: ::std::vec::Vec<crate::model::RepoListing>) -> Self {
+            self.repos = Some(input);
+            self
+        }
+        /// Consumes the builder and constructs a [`GetCollectorStateOutput`](crate::output::GetCollectorStateOutput).
+        ///
+        /// The builder fails to construct a [`GetCollectorStateOutput`](crate::output::GetCollectorStateOutput) if you do not provide a value for all non-`Option`al members.
+        ///
+        pub fn build(self) -> Result<crate::output::GetCollectorStateOutput, ConstraintViolation> {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(
+            self,
+        ) -> Result<crate::output::GetCollectorStateOutput, ConstraintViolation> {
+            Ok(crate::output::GetCollectorStateOutput {
+                state: self.state.ok_or(ConstraintViolation::MissingState)?,
+                since: self.since,
+                reason: self.reason,
+                window_seconds: self.window_seconds,
+                resumes_at: self.resumes_at,
+                heartbeat_at: self.heartbeat_at,
+                repos: self.repos.ok_or(ConstraintViolation::MissingRepos)?,
+            })
+        }
+    }
+}
+/// See [`ListCollectorEventsOutput`](crate::output::ListCollectorEventsOutput).
+pub mod list_collector_events_output {
+
+    #[derive(::std::cmp::PartialEq, ::std::fmt::Debug)]
+    /// Holds one variant for each of the ways the builder can fail.
+    #[allow(clippy::enum_variant_names)]
+    pub enum ConstraintViolation {
+        /// `events` was not provided but it is required when building `ListCollectorEventsOutput`.
+        MissingEvents,
+    }
+    impl ::std::fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                ConstraintViolation::MissingEvents => write!(f, "`events` was not provided but it is required when building `ListCollectorEventsOutput`"),
+            }
+        }
+    }
+    impl ::std::error::Error for ConstraintViolation {}
+    impl ::std::convert::TryFrom<Builder> for crate::output::ListCollectorEventsOutput {
+        type Error = ConstraintViolation;
+
+        fn try_from(builder: Builder) -> ::std::result::Result<Self, Self::Error> {
+            builder.build()
+        }
+    }
+    /// A builder for [`ListCollectorEventsOutput`](crate::output::ListCollectorEventsOutput).
+    #[derive(::std::clone::Clone, ::std::default::Default, ::std::fmt::Debug)]
+    pub struct Builder {
+        pub(crate) events: ::std::option::Option<::std::vec::Vec<crate::model::CollectorEvent>>,
+        pub(crate) next_token: ::std::option::Option<::std::string::String>,
+    }
+    impl Builder {
+        #[allow(missing_docs)] // documentation missing in model
+        pub fn events(mut self, input: ::std::vec::Vec<crate::model::CollectorEvent>) -> Self {
+            self.events = Some(input);
+            self
+        }
+        /// 続きがあれば、その印。
+        pub fn next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+            self.next_token = input;
+            self
+        }
+        /// Consumes the builder and constructs a [`ListCollectorEventsOutput`](crate::output::ListCollectorEventsOutput).
+        ///
+        /// The builder fails to construct a [`ListCollectorEventsOutput`](crate::output::ListCollectorEventsOutput) if you do not provide a value for all non-`Option`al members.
+        ///
+        pub fn build(
+            self,
+        ) -> Result<crate::output::ListCollectorEventsOutput, ConstraintViolation> {
+            self.build_enforcing_required_and_enum_traits()
+        }
+        fn build_enforcing_required_and_enum_traits(
+            self,
+        ) -> Result<crate::output::ListCollectorEventsOutput, ConstraintViolation> {
+            Ok(crate::output::ListCollectorEventsOutput {
+                events: self.events.ok_or(ConstraintViolation::MissingEvents)?,
                 next_token: self.next_token,
             })
         }

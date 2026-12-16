@@ -39,9 +39,8 @@ pub async fn get_run(store: Store, input: GetRunInput) -> Result<GetRunOutput, G
     if found.is_empty() {
         return Err(Failure::NotFound(format!("残していない run: {}", input.run_id)).into());
     }
-    let now = OffsetDateTime::now_utc();
     Ok(GetRunOutput {
-        attempts: found.into_iter().map(|kept| detail(kept, now)).collect(),
+        attempts: found.into_iter().map(detail).collect(),
     })
 }
 
@@ -62,16 +61,15 @@ pub async fn list_run_timelines(
         .await
         .map_err(Failure::from)?;
     let (page, next_token) = cut(found, limit);
-    let now = OffsetDateTime::now_utc();
     Ok(ListRunTimelinesOutput {
-        timelines: page.into_iter().map(|kept| timeline(kept, now)).collect(),
+        timelines: page.into_iter().map(timeline).collect(),
         next_token,
     })
 }
 
 // ---- 頁 ----
 
-fn limit(asked: Option<i32>) -> u32 {
+pub fn limit(asked: Option<i32>) -> u32 {
     asked.map_or(PAGE, i32::unsigned_abs)
 }
 
@@ -102,9 +100,11 @@ fn place(token: Option<&str>) -> Result<Option<Place>, Failure> {
         };
         parts.next().is_none().then_some(place)
     };
-    read()
-        .map(Some)
-        .ok_or_else(|| Failure::Invalid("nextToken は、前の答えの物をそのまま渡す".to_owned()))
+    read().map(Some).ok_or_else(unknown_token)
+}
+
+pub fn unknown_token() -> Failure {
+    Failure::Invalid("nextToken は、前の答えの物をそのまま渡す".to_owned())
 }
 
 // ---- 答えの形 ----
@@ -117,15 +117,16 @@ fn instant(name: &str, at: aws_smithy_types::DateTime) -> Result<OffsetDateTime,
 /// 区間の終わりを、時刻で言うか、まだ続いているので言わないかを決める。
 #[derive(Clone, Copy)]
 struct Clock {
-    /// 終わっていない job を、ここまでとして数える。
+    /// 終わっていない job を、ここまでとして数える。終わっていない試みでは、GitHub から最後に受け取った時刻
+    /// （収集が止まっていても、動いていた時間が延び続けないように）。
     until: OffsetDateTime,
     going: bool,
 }
 
 impl Clock {
-    fn of(kept: &Kept, now: OffsetDateTime) -> Self {
+    fn of(kept: &Kept) -> Self {
         Self {
-            until: kept.ended_at.unwrap_or(now),
+            until: kept.ended_at.unwrap_or(kept.seen_at),
             going: kept.ended_at.is_none(),
         }
     }
@@ -167,11 +168,14 @@ fn summary(kept: Kept) -> model::RunAttempt {
         url: attempt.url,
         started_at: datetime(attempt.started_at),
         ended_at: kept.ended_at.map(datetime),
+        hit_time_limit: kept.hit_time_limit,
+        jobs_known: kept.jobs_known,
+        seen_at: datetime(kept.seen_at),
     }
 }
 
-fn timeline(kept: Kept, now: OffsetDateTime) -> model::RunTimeline {
-    let clock = Clock::of(&kept, now);
+fn timeline(kept: Kept) -> model::RunTimeline {
+    let clock = Clock::of(&kept);
     let timing = AttemptTiming::of(&kept.jobs, clock.until);
     // job がみな終わっていれば、試みの終わりがまだ届いていなくても、続いている区間は無い。
     let clock = if kept.jobs.iter().all(|j| j.status == Status::Completed) {
@@ -194,15 +198,18 @@ fn timeline(kept: Kept, now: OffsetDateTime) -> model::RunTimeline {
         url: attempt.url,
         started_at: attempt.started_at,
         ended_at: attempt.ended_at,
+        hit_time_limit: attempt.hit_time_limit,
+        jobs_known: attempt.jobs_known,
+        seen_at: attempt.seen_at,
         waiting: clock.spans(timing.waiting),
         running: clock.spans(timing.running),
     }
 }
 
-fn detail(kept: Kept, now: OffsetDateTime) -> model::RunDetail {
-    let clock = Clock::of(&kept, now);
+fn detail(kept: Kept) -> model::RunDetail {
+    let clock = Clock::of(&kept);
     let jobs = kept.jobs.iter().map(|j| job(j, clock)).collect();
-    let timeline = timeline(kept, now);
+    let timeline = timeline(kept);
     model::RunDetail {
         repo: timeline.repo,
         run_id: timeline.run_id,
@@ -217,6 +224,9 @@ fn detail(kept: Kept, now: OffsetDateTime) -> model::RunDetail {
         url: timeline.url,
         started_at: timeline.started_at,
         ended_at: timeline.ended_at,
+        hit_time_limit: timeline.hit_time_limit,
+        jobs_known: timeline.jobs_known,
+        seen_at: timeline.seen_at,
         waiting: timeline.waiting,
         running: timeline.running,
         jobs,

@@ -1,4 +1,4 @@
-//! `repo` と `runs` — API の server に頼み、答えを字にする。
+//! `repo`・`runs`・`status` — API の server に頼み、答えを字にする。
 
 use std::fmt::Write;
 use std::time::Duration;
@@ -7,7 +7,9 @@ use actions_stopwatch_client::config::retry::RetryConfig;
 use actions_stopwatch_client::config::timeout::TimeoutConfig;
 use actions_stopwatch_client::config::{BehaviorVersion, Config};
 use actions_stopwatch_client::error::{ProvideErrorMetadata, SdkError};
-use actions_stopwatch_client::types::{Repo, RunAttempt};
+use actions_stopwatch_client::operation::get_collector_state::GetCollectorStateOutput;
+use actions_stopwatch_client::types::{Repo, RepoListing, RunAttempt};
+use actions_stopwatch_core::collector::{self, Reason, State};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::timing::{Conclusion, Span, Status};
 use aws_smithy_types::DateTime;
@@ -73,7 +75,6 @@ impl Api {
         &self,
         repo: Option<&RepoName>,
         limit: u16,
-        now: OffsetDateTime,
         offset: UtcOffset,
     ) -> Result<String, String> {
         let answer = self
@@ -90,8 +91,16 @@ impl Api {
         Ok(answer
             .attempts()
             .iter()
-            .map(|attempt| run_line(attempt, now, offset))
+            .map(|attempt| run_line(attempt, offset))
             .collect())
+    }
+
+    pub async fn status(&self, offset: UtcOffset) -> Result<String, String> {
+        let answer = self.client.get_collector_state().send().await;
+        let answer = answer.map_err(|e| self.describe(&e))?;
+        let repos = answer.repos().iter();
+        let repos: String = repos.map(|repo| listing_line(repo, offset)).collect();
+        Ok(collector_line(&answer, offset) + &repos)
     }
 
     fn no_answer(&self) -> String {
@@ -141,7 +150,7 @@ fn repo_line(repo: &Repo, offset: UtcOffset) -> String {
     format!("{}  {since}\n", printable(repo.name()))
 }
 
-fn run_line(attempt: &RunAttempt, now: OffsetDateTime, offset: UtcOffset) -> String {
+fn run_line(attempt: &RunAttempt, offset: UtcOffset) -> String {
     let status = Status::from_word(attempt.status());
     let conclusion = attempt.conclusion().map(Conclusion::from_word);
     let mut line = format!(
@@ -150,10 +159,16 @@ fn run_line(attempt: &RunAttempt, now: OffsetDateTime, offset: UtcOffset) -> Str
         printable(workflow_name(attempt.workflow())),
         attempt.run_number(),
         attempt.attempt(),
-        run_state(status, conclusion),
+        if attempt.hit_time_limit() {
+            "上限で切れた"
+        } else {
+            run_state(status, conclusion)
+        },
     );
     if let Some(start) = instant(attempt.started_at()) {
-        let end = attempt.ended_at().and_then(instant).unwrap_or(now);
+        // 動いている run は、GitHub から最後に受け取った時刻まで。その後どうなったかは、分かっていない。
+        let end = attempt.ended_at().or(Some(attempt.seen_at()));
+        let end = end.and_then(instant).unwrap_or(start);
         // String への write! は落ちない。
         let _ = write!(
             line,
@@ -168,6 +183,76 @@ fn run_line(attempt: &RunAttempt, now: OffsetDateTime, offset: UtcOffset) -> Str
         printable(attempt.event()),
         printable(attempt.branch().unwrap_or("-")),
     );
+    line
+}
+
+fn collector_line(answer: &GetCollectorStateOutput, offset: UtcOffset) -> String {
+    let at = |at: Option<&DateTime>| at.and_then(instant).map(|at| clock(at, offset));
+    let mut line = match collector::from_word(answer.state()) {
+        Some(State::Running) => "収集は動いている".to_owned(),
+        Some(State::Waiting) => "収集は待っている".to_owned(),
+        Some(State::Stopped) => "収集は止まっている".to_owned(),
+        // 新しい server が、知らない状態を言ってきた。
+        None => format!("収集の状態: {}", printable(answer.state())),
+    };
+    if let Some(reason) = answer.reason() {
+        let _ = write!(line, "（{}）", why(reason, answer.window_seconds()));
+    }
+    if let Some(since) = at(answer.since()) {
+        let _ = write!(line, "  {since} から");
+    }
+    if let Some(resumes) = at(answer.resumes_at()) {
+        let _ = write!(line, "  {resumes} に続ける");
+    }
+    if let Some(heartbeat) = at(answer.heartbeat_at()) {
+        let _ = write!(line, "  最後に動いたのは {heartbeat}");
+    }
+    line.push('\n');
+    line
+}
+
+fn why(reason: &str, window_seconds: Option<i64>) -> String {
+    let known = match Reason::from_word(reason) {
+        Some(Reason::CallLimit) => {
+            return match window_seconds {
+                Some(seconds) => format!("{} 分に送る回数を使い切った", seconds / 60),
+                None => "送る回数を使い切った".to_owned(),
+            };
+        }
+        Some(Reason::RetryAfter) => "GitHub に、待つように言われた",
+        Some(Reason::NearlySpent) => "GitHub の残りの回数が少ない",
+        Some(Reason::Refused) => "GitHub に断られた",
+        Some(Reason::GithubFailing) => "GitHub に届かない",
+        Some(Reason::Unauthorized) => "GitHub の認証が通らない",
+        Some(Reason::Signal) => "止められた",
+        Some(Reason::HeartbeatLost) => "合図なしに途絶えた",
+        None if reason == "never_started" => "まだ 1 度も起きていない",
+        None => return printable(reason),
+    };
+    known.to_owned()
+}
+
+fn listing_line(repo: &RepoListing, offset: UtcOffset) -> String {
+    let mut line = match repo.listed_at().and_then(instant) {
+        Some(at) => format!(
+            "{}  一覧は {} の物",
+            printable(repo.name()),
+            clock(at, offset)
+        ),
+        None => format!("{}  一覧はまだ取れていない", printable(repo.name())),
+    };
+    if repo.failures() > 0 {
+        let _ = write!(
+            line,
+            "  続けて {} 回取れなかった: {}",
+            repo.failures(),
+            printable(repo.error().unwrap_or("-"))
+        );
+        if let Some(next) = repo.next_at().and_then(instant) {
+            let _ = write!(line, "（次は {}）", clock(next, offset));
+        }
+    }
+    line.push('\n');
     line
 }
 

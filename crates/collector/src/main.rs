@@ -45,17 +45,19 @@ async fn collect() -> Result<(), Box<dyn std::error::Error>> {
     );
     let collector = Collector::new(config, store.clone(), Arc::new(OffsetDateTime::now_utc));
     // どこで止めても、取り終えた所までは DB に残っている。
-    let ended = tokio::select! {
-        ended = collector.run() => ended,
-        _ = terminate.recv() => {
-            tracing::info!("signal SIGTERM");
-            Ok(())
+    let signal = tokio::select! {
+        ended = collector.run() => {
+            store.close().await;
+            return Ok(ended?);
         }
-        _ = interrupt.recv() => {
-            tracing::info!("signal SIGINT");
-            Ok(())
-        }
+        _ = terminate.recv() => "SIGTERM",
+        _ = interrupt.recv() => "SIGINT",
     };
+    tracing::info!("signal {signal}");
+    // 残せなくても止まる。次に起きた時に、途絶えた物として残る。
+    if let Err(e) = store.collector_signalled(OffsetDateTime::now_utc()).await {
+        tracing::warn!("止まったことを残せない: {e}");
+    }
     store.close().await;
-    Ok(ended?)
+    Ok(())
 }

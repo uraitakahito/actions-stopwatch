@@ -177,8 +177,10 @@
 //! pub async fn main() {
 //!    let config = ActionsStopwatchConfig::builder().build();
 //!    let app = ActionsStopwatch::builder(config)
+//!        .get_collector_state(get_collector_state)
 //!        .get_health(get_health)
 //!        .get_run(get_run)
+//!        .list_collector_events(list_collector_events)
 //!        .list_repos(list_repos)
 //!        .list_runs(list_runs)
 //!        .list_run_timelines(list_run_timelines)
@@ -201,11 +203,19 @@
 //!
 //! use actions_stopwatch_sdk::{input, output, error};
 //!
+//! async fn get_collector_state(input: input::GetCollectorStateInput) -> Result<output::GetCollectorStateOutput, error::GetCollectorStateError> {
+//!     todo!()
+//! }
+//!
 //! async fn get_health(input: input::GetHealthInput) -> Result<output::GetHealthOutput, error::GetHealthError> {
 //!     todo!()
 //! }
 //!
 //! async fn get_run(input: input::GetRunInput) -> Result<output::GetRunOutput, error::GetRunError> {
+//!     todo!()
+//! }
+//!
+//! async fn list_collector_events(input: input::ListCollectorEventsInput) -> Result<output::ListCollectorEventsOutput, error::ListCollectorEventsError> {
 //!     todo!()
 //! }
 //!

@@ -32,9 +32,13 @@ pub fn parse_http_error_metadata(
     crate::json_errors::parse_error_metadata(response_body, response_headers)
 }
 
+pub(crate) mod shape_get_collector_state;
+
 pub(crate) mod shape_get_health;
 
 pub(crate) mod shape_get_run;
+
+pub(crate) mod shape_list_collector_events;
 
 pub(crate) mod shape_list_repos;
 
@@ -66,9 +70,13 @@ pub(crate) mod shape_unavailable;
 
 pub(crate) mod shape_validation_exception;
 
+pub(crate) mod shape_collector_event_list;
+
 pub(crate) mod shape_repo;
 
 pub(crate) mod shape_repo_list;
+
+pub(crate) mod shape_repo_listing_list;
 
 pub(crate) mod shape_run_attempt_list;
 
@@ -77,6 +85,10 @@ pub(crate) mod shape_run_detail_list;
 pub(crate) mod shape_run_timeline_list;
 
 pub(crate) mod shape_validation_exception_field_list;
+
+pub(crate) mod shape_collector_event;
+
+pub(crate) mod shape_repo_listing;
 
 pub(crate) mod shape_run_attempt;
 

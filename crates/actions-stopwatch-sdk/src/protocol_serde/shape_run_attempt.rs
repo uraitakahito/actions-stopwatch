@@ -56,5 +56,17 @@ pub fn ser_run_attempt(
             .key("endedAt")
             .date_time(var_4, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
+    {
+        object.key("hitTimeLimit").boolean(input.hit_time_limit);
+    }
+    {
+        object.key("jobsKnown").boolean(input.jobs_known);
+    }
+    {
+        object.key("seenAt").date_time(
+            &input.seen_at,
+            ::aws_smithy_types::date_time::Format::DateTime,
+        )?;
+    }
     Ok(())
 }

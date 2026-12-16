@@ -86,7 +86,7 @@ async fn saving_twice_changes_nothing() {
     let store = Store::open(&dir.path().join("a.db")).await.unwrap();
     let (first, jobs) = (attempt(1), vec![job(1, 1), job(2, 1)]);
     for _ in 0..2 {
-        store.save(&repo(), &first, &jobs).await.unwrap();
+        store.save(&repo(), &first, &jobs, START).await.unwrap();
         assert_eq!(
             kept(&store, first.run_id).await,
             [(first.clone(), jobs.clone())]
@@ -104,7 +104,7 @@ async fn every_attempt_of_a_rerun_stays() {
         (attempt(2), vec![job(1, 2), job(3, 2)]),
     ];
     for (attempt, jobs) in expected.iter().rev() {
-        store.save(&repo(), attempt, jobs).await.unwrap();
+        store.save(&repo(), attempt, jobs, START).await.unwrap();
     }
     assert_eq!(kept(&store, expected[0].0.run_id).await, expected);
 }
@@ -116,7 +116,7 @@ async fn running_attempt_is_replaced_when_it_ends_but_not_the_other_way() {
     let before = running(1);
     let after = (attempt(1), vec![job(1, 1), job(2, 1)]);
     for (next, expected) in [(&before, &before), (&after, &after), (&before, &after)] {
-        store.save(&repo(), &next.0, &next.1).await.unwrap();
+        store.save(&repo(), &next.0, &next.1, START).await.unwrap();
         let read = kept(&store, before.0.run_id).await;
         assert_eq!(read, std::slice::from_ref(expected));
     }
@@ -137,13 +137,15 @@ async fn an_answer_with_less_does_not_erase_what_was_kept() {
         })
         .collect();
     for answer in [jobs.clone(), without_steps, Vec::new()] {
-        store.save(&repo(), &done, &answer).await.unwrap();
+        store.save(&repo(), &done, &answer, START).await.unwrap();
         let read = store.attempts(done.run_id).await.unwrap();
         // 終わりの時刻も、job が無い答えの updated_at に替わらない。
         let expected = Kept {
             repo: repo(),
             attempt: done.clone(),
             ended_at: jobs[0].completed_at,
+            seen_at: START,
+            jobs_known: true,
             hit_time_limit: false,
             jobs: jobs.clone(),
         };
@@ -187,7 +189,12 @@ async fn writes_as_another_process() {
     for n in 0..ROUNDS {
         let number = first + 2 * n;
         store
-            .save(&repo(), &attempt(number), &[job(1, number), job(2, number)])
+            .save(
+                &repo(),
+                &attempt(number),
+                &[job(1, number), job(2, number)],
+                START,
+            )
             .await
             .unwrap();
         let read = store.attempts(attempt(1).run_id).await.unwrap();
@@ -259,7 +266,7 @@ async fn a_repo_is_measured_from_when_it_was_first_added() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db")).await.unwrap();
     // run を残しただけの repo には、測り始めた時が無い。
-    store.save(&repo(), &attempt(1), &[]).await.unwrap();
+    store.save(&repo(), &attempt(1), &[], START).await.unwrap();
     let saved_only = Repo {
         name: repo(),
         recorded_since: None,
@@ -287,10 +294,13 @@ async fn removing_a_repo_removes_only_its_records() {
         ..attempt(1)
     };
     store
-        .save(&repo(), &attempt(1), &[job(1, 1)])
+        .save(&repo(), &attempt(1), &[job(1, 1)], START)
         .await
         .unwrap();
-    store.save(&other, &elsewhere, &[job(1, 1)]).await.unwrap();
+    store
+        .save(&other, &elsewhere, &[job(1, 1)], START)
+        .await
+        .unwrap();
     assert!(store.remove_repo(&repo()).await.unwrap());
     assert!(!store.remove_repo(&repo()).await.unwrap());
     assert!(kept(&store, attempt(1).run_id).await.is_empty());
@@ -311,7 +321,7 @@ async fn save_runs(store: &Store, spans: &[(Duration, Option<Duration>)]) {
             updated_at: START + end.unwrap_or(*start),
             ..like
         };
-        store.save(&repo(), &attempt, &[]).await.unwrap();
+        store.save(&repo(), &attempt, &[], START).await.unwrap();
     }
 }
 

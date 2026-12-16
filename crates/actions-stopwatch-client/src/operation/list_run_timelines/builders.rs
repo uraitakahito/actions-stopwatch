@@ -22,7 +22,7 @@ impl crate::operation::list_run_timelines::builders::ListRunTimelinesInputBuilde
 }
 /// Fluent builder constructing a request to `ListRunTimelines`.
 ///
-/// 期間（`from` 以後、`to` より前）に少しでも重なる試みを、待ちと実行の区間を付けて、始まりの順に。repo はまたぐ。 終わっていない試みは、今も続いている物として重なりを見る。
+/// 期間（`from` 以後、`to` より前）に少しでも重なる試みを、待ちと実行の区間を付けて、始まりの順に。repo はまたぐ。 終わっていない試みは、今も続いている物として重なりを見る。どこまで続いていたと分かっているかは `seenAt`。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListRunTimelinesFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,

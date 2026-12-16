@@ -1,7 +1,8 @@
 //! 操作に共通の誤りの作り方。
 use actions_stopwatch_sdk::error::{
-    GetRunError, InternalError, ListReposError, ListRunTimelinesError, ListRunsError, NotFound,
-    PutRepoError, RemoveRepoError, Unavailable, ValidationException,
+    GetCollectorStateError, GetRunError, InternalError, ListCollectorEventsError, ListReposError,
+    ListRunTimelinesError, ListRunsError, NotFound, PutRepoError, RemoveRepoError, Unavailable,
+    ValidationException,
 };
 use axum::http::{HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -80,27 +81,41 @@ from_failure!(
     ListRunTimelinesError
 );
 
-impl From<Failure> for PutRepoError {
-    fn from(failure: Failure) -> Self {
-        match failure {
-            Failure::Invalid(message) | Failure::NotFound(message) => {
-                Self::ValidationException(validation(message))
+/// 名指す物の無い操作の誤り。
+macro_rules! from_failure_without_target {
+    ($($error:ident),*) => {$(
+        impl From<Failure> for $error {
+            fn from(failure: Failure) -> Self {
+                match failure {
+                    Failure::Invalid(message) | Failure::NotFound(message) => {
+                        Self::ValidationException(validation(message))
+                    }
+                    Failure::Store(e) if e.is_busy() => Self::Unavailable(busy()),
+                    Failure::Store(e) => Self::InternalError(internal(&e)),
+                }
             }
-            Failure::Store(e) if e.is_busy() => Self::Unavailable(busy()),
-            Failure::Store(e) => Self::InternalError(internal(&e)),
         }
-    }
+    )*};
 }
 
-impl From<Failure> for ListReposError {
-    fn from(failure: Failure) -> Self {
-        match failure {
-            Failure::Store(e) if e.is_busy() => Self::Unavailable(busy()),
-            Failure::Store(e) => Self::InternalError(internal(&e)),
-            // 引数が無いので、ここには来ない。
-            Failure::Invalid(message) | Failure::NotFound(message) => {
-                Self::InternalError(internal(&message))
+from_failure_without_target!(PutRepoError, ListCollectorEventsError);
+
+/// 引数の無い操作の誤り。
+macro_rules! from_failure_without_input {
+    ($($error:ident),*) => {$(
+        impl From<Failure> for $error {
+            fn from(failure: Failure) -> Self {
+                match failure {
+                    Failure::Store(e) if e.is_busy() => Self::Unavailable(busy()),
+                    Failure::Store(e) => Self::InternalError(internal(&e)),
+                    // 引数が無いので、ここには来ない。
+                    Failure::Invalid(message) | Failure::NotFound(message) => {
+                        Self::InternalError(internal(&message))
+                    }
+                }
             }
         }
-    }
+    )*};
 }
+
+from_failure_without_input!(ListReposError, GetCollectorStateError);
