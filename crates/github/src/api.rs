@@ -66,6 +66,7 @@ pub struct Run {
     #[serde(default, deserialize_with = "conclusion")]
     pub conclusion: Option<Conclusion>,
     pub html_url: String,
+    pub repository: Option<Repository>,
     /// 一覧では run が作られた時刻、`/attempts/{n}` ではその試みが作られた時刻。聞く口で意味が変わる。
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -74,6 +75,12 @@ pub struct Run {
     pub run_started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+/// run の在る repo。名が変わっていれば、ここに新しい名が出る。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Repository {
+    pub full_name: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -181,4 +188,10 @@ impl From<Step> for timing::Step {
             completed_at: step.completed_at,
         }
     }
+}
+
+/// job に付いた注記。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Annotation {
+    pub message: Option<String>,
 }

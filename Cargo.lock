@@ -23,6 +23,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "actions-stopwatch-collector"
+version = "0.0.0"
+dependencies = [
+ "actions_stopwatch_core",
+ "actions_stopwatch_github",
+ "actions_stopwatch_store",
+ "serde_json",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "actions-stopwatch-server"
 version = "0.0.0"
 dependencies = [
@@ -70,6 +85,7 @@ dependencies = [
 name = "actions_stopwatch_core"
 version = "0.0.0"
 dependencies = [
+ "rust-fsm",
  "time",
 ]
 
@@ -2178,6 +2194,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "921904a62e410e37e215c40381b7117f830d9d89ba60ab5236170541dd25646b"
 dependencies = [
  "xmlparser",
+]
+
+[[package]]
+name = "rust-fsm"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c5404b670164c08c8759ac4c712951c610a23c0f7a02c5d4ad97a62c9a84659"
+dependencies = [
+ "rust-fsm-dsl",
+]
+
+[[package]]
+name = "rust-fsm-dsl"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "874568b8ce30b51302fb11895b99a7edbfb29418c2a8d4b9b4494973d001d6d1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

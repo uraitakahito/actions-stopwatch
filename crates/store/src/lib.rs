@@ -4,6 +4,8 @@
 //! 読んでから書く鍵に上げると、その間にほかの process が書いていれば、待たずに断られるため。
 
 mod calls;
+mod listing;
+mod queue;
 mod repos;
 mod runs;
 
@@ -11,6 +13,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
+use actions_stopwatch_core::pace::{WINDOWS, Window};
 use actions_stopwatch_core::repo::{InvalidRepoName, RepoName};
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
@@ -22,6 +25,8 @@ use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
 
+pub use listing::DueList;
+pub use queue::{Fetch, Kind};
 pub use repos::Repo;
 pub use runs::{Kept, Place};
 
@@ -29,12 +34,15 @@ pub use runs::{Kept, Place};
 const BUSY_WAIT: Duration = Duration::from_secs(5);
 const BUSY_RETRY: Duration = Duration::from_millis(20);
 const CONNECTIONS: u32 = 4;
+/// 次に聞く時刻は、これより先には置かない。先にあれば、時計が戻された物とみなして、すぐ聞く。
+const CLOCK_SLACK: time::Duration = time::Duration::hours(2);
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 #[derive(Clone)]
 pub struct Store {
     pool: SqlitePool,
+    windows: [Window; 4],
 }
 
 #[derive(Debug)]
@@ -86,7 +94,15 @@ impl Store {
         let mut tx = pool.begin_with("begin immediate").await?;
         MIGRATOR.run(&mut *tx).await.map_err(Error::Migrate)?;
         tx.commit().await?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            windows: WINDOWS,
+        })
+    }
+
+    /// GitHub に送ってよい数を替える。
+    pub fn with_windows(self, windows: [Window; 4]) -> Self {
+        Self { windows, ..self }
     }
 
     pub async fn close(self) {
@@ -105,7 +121,19 @@ impl Store {
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
         let repo = repo_id(&mut tx, repo).await?;
-        let written = sqlx::query(
+        write_attempt(&mut tx, repo, attempt, jobs).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+async fn write_attempt(
+    db: &mut SqliteConnection,
+    repo: i64,
+    attempt: &Attempt,
+    jobs: &[Job],
+) -> Result<(), sqlx::Error> {
+    let written = sqlx::query(
             "insert into attempts(run_id, number, repo, run_number, workflow, event, branch, commit_title,
                                   status, conclusion, url, started_at, updated_at, ended_at)
              values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
@@ -129,15 +157,13 @@ impl Store {
         .bind(seconds(attempt.updated_at))
         .bind(attempt.ended_at(jobs).map(seconds))
         .bind(!jobs.is_empty())
-        .execute(&mut *tx)
+        .execute(&mut *db)
         .await?
         .rows_affected();
-        if written > 0 {
-            save_jobs(&mut tx, attempt, jobs).await?;
-        }
-        tx.commit().await?;
-        Ok(())
+    if written > 0 {
+        save_jobs(db, attempt, jobs).await?;
     }
+    Ok(())
 }
 
 /// 新しい file を WAL に切り替える時だけ、SQLite は `busy_timeout` を待たずに断る。2 つの process が初めて一緒に起きた時は、

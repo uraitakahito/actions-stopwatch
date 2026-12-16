@@ -18,6 +18,8 @@ pub struct Kept {
     pub attempt: Attempt,
     /// 試みの終わり。終わっていなければ `None`。
     pub ended_at: Option<OffsetDateTime>,
+    /// 時間の上限で切れた job がある。GitHub の終わり方は「取り消し」だが、落ちて終わった物。
+    pub hit_time_limit: bool,
     pub jobs: Vec<Job>,
 }
 
@@ -39,7 +41,9 @@ impl Kept {
     }
 }
 
-const SELECT: &str = "select attempts.*, repos.name as repo_name
+const SELECT: &str = "select attempts.*, repos.name as repo_name,
+     exists(select 1 from jobs where jobs.run_id = attempts.run_id and jobs.attempt = attempts.number
+       and cancel_reason = 'time_limit') as hit_time_limit
    from attempts join repos on repos.id = attempts.repo where ";
 
 impl Store {
@@ -182,6 +186,7 @@ fn kept(row: &SqliteRow) -> Result<Kept, sqlx::Error> {
         repo: repo_name(row.try_get("repo_name")?)?,
         attempt: attempt(row)?,
         ended_at: maybe_instant(row, "ended_at")?,
+        hit_time_limit: row.try_get("hit_time_limit")?,
         jobs: Vec::new(),
     })
 }

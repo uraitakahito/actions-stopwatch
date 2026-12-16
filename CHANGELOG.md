@@ -10,4 +10,5 @@
 - `actions-stopwatch check-app` を足した。GitHub App の認証が通るかを確かめる。
 - DB の表（`api_calls`・`api_hold`）を足した。GitHub に聞く数の上限を、process をまたいで守る。
 - API の server（`actions-stopwatch-server`）を足した。残した run と、測る repo を返す。
+- 収集（`actions-stopwatch-collector`）を足した。測る repo の run・試み・job を定期的に GitHub に聞いて残す。DB の表と列が増えた（移行 `0003_fetch`）。API は変わらない。
 - `actions-stopwatch repo add`・`repo list`・`repo remove`・`runs` を足した。API の server に頼む。

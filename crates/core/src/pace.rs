@@ -27,7 +27,7 @@ const fn window(seconds: i64, calls: usize) -> Window {
 /// GitHub の残りの回数がこれを切ったら、戻るまで送らない（使い切って断られる前に止まる）。
 /// 認証がある時の値（1 時間に 5,000 回から）。認証無しは 60 回なので、1 回で止まる。
 const REMAINING_FLOOR: i64 = 100;
-/// 待つ長さを GitHub が言わずに断った時の、初めの待ち。断られ続けるたびに倍にする。
+/// 待つ長さを GitHub が言わない時の、初めの待ち。だめな間は、聞くたびに倍にする。
 const FIRST_BACKOFF: Duration = Duration::minutes(1);
 const MAX_BACKOFF: Duration = Duration::hours(1);
 /// GitHub の言う待ちを信じる上限。残りの回数は 1 時間で戻るので、これを越える待ちは、言い違いか、時計が戻された後の物。
@@ -103,6 +103,19 @@ pub fn window_wait(
         .max_by_key(|wait| wait.until)
 }
 
+/// 窓に余りがあるか。急がない要求は余りがある時だけ送り、急ぐ物の分（窓ごとに 3 割ほど）を残す。
+pub fn has_spare(windows: &[Window], sent: &[OffsetDateTime], now: OffsetDateTime) -> bool {
+    windows.iter().all(|w| {
+        let used = sent.iter().filter(|&&at| at > now - w.length).count();
+        used < (w.calls * 7 / 10).max(1)
+    })
+}
+
+/// `failures` 回続けてだめだった後の待ち（初めてだめだった時は 0 を渡す）。
+pub fn backoff(failures: u32) -> Duration {
+    (FIRST_BACKOFF * 2_i32.pow(failures.min(10))).min(MAX_BACKOFF)
+}
+
 /// 答えを受けた後の待ち。`refusals` は、この答えの前に、待つ長さを言われずに続けて断られた数。
 pub fn reply_hold(reply: &Reply, refusals: u32, now: OffsetDateTime) -> Option<Hold> {
     let told = reply
@@ -130,7 +143,7 @@ pub fn reply_hold(reply: &Reply, refusals: u32, now: OffsetDateTime) -> Option<H
         });
     told.or_else(|| {
         reply.over_limit.then(|| Hold {
-            until: now + (FIRST_BACKOFF * 2_i32.pow(refusals.min(10))).min(MAX_BACKOFF),
+            until: now + backoff(refusals),
             limit: Limit::Refused,
         })
     })
@@ -173,6 +186,20 @@ mod tests {
             // 決めた数ちょうどまでは使う。
             assert_eq!(most, Some(w.calls), "{:?}", w.length);
         }
+    }
+
+    #[test]
+    fn spare_runs_out_before_the_window_does() {
+        // 10 秒の窓は 5 件。3 件で、急がない物は止まる。
+        let sent = [NOW, NOW, NOW];
+        assert!(has_spare(&WINDOWS, &sent[..2], NOW + seconds(1)));
+        assert!(!has_spare(&WINDOWS, &sent, NOW + seconds(1)));
+        assert_eq!(window_wait(&WINDOWS, &sent, NOW + seconds(1)), None);
+        assert!(has_spare(&WINDOWS, &sent, NOW + seconds(10)));
+        // 1 件しか通さない窓でも、空いていれば送る。
+        let narrow = [window(10, 1)];
+        assert!(has_spare(&narrow, &[], NOW));
+        assert!(!has_spare(&narrow, &[NOW], NOW + seconds(1)));
     }
 
     #[test]

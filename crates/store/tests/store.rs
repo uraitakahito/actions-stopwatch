@@ -144,6 +144,7 @@ async fn an_answer_with_less_does_not_erase_what_was_kept() {
             repo: repo(),
             attempt: done.clone(),
             ended_at: jobs[0].completed_at,
+            hit_time_limit: false,
             jobs: jobs.clone(),
         };
         assert_eq!(read, [expected]);

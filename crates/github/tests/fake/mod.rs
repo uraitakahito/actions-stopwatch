@@ -1,4 +1,4 @@
-//! 偽の GitHub。決めた順に答え、届いた要求を控える。cli の試験も使う。
+//! 偽の GitHub。決めた順に答えるか、渡した関数で答え、届いた要求を控える。ほかの crate の試験も使う。
 
 // 試験の file ごとに、使う口が違う。
 #![allow(dead_code)]
@@ -47,13 +47,26 @@ pub struct Fake {
 impl Fake {
     /// 動いている tokio の runtime の中で呼ぶ。
     pub async fn start() -> Self {
+        let replies: Arc<Mutex<VecDeque<Reply>>> = Arc::default();
+        let queue = replies.clone();
+        let fake = Self::answering(move |_| {
+            // 決めていない要求には 500 を返し、試験を落とす。
+            let reply = queue.lock().unwrap().pop_front();
+            reply.unwrap_or_else(|| Reply::new(500, "決めていない要求"))
+        })
+        .await;
+        Self { replies, ..fake }
+    }
+
+    /// 要求（1 行目と header）を `answer` に渡して答える。
+    pub async fn answering(answer: impl Fn(&str) -> Reply + Send + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake = Self {
             base: format!("http://{}", listener.local_addr().unwrap()),
             replies: Arc::default(),
             heard: Arc::default(),
         };
-        let (replies, heard) = (fake.replies.clone(), fake.heard.clone());
+        let heard = fake.heard.clone();
         tokio::spawn(async move {
             loop {
                 let (mut stream, _) = listener.accept().await.unwrap();
@@ -63,13 +76,9 @@ impl Fake {
                         break;
                     }
                 }
-                heard
-                    .lock()
-                    .unwrap()
-                    .push(String::from_utf8(request).unwrap());
-                // 決めていない要求には 500 を返し、試験を落とす。
-                let reply = replies.lock().unwrap().pop_front();
-                let reply = reply.unwrap_or_else(|| Reply::new(500, "決めていない要求"));
+                let request = String::from_utf8(request).unwrap();
+                let reply = answer(&request);
+                heard.lock().unwrap().push(request);
                 let mut head = format!(
                     "HTTP/1.1 {} x\r\nconnection: close\r\ncontent-length: {}\r\n",
                     reply.status,
@@ -78,8 +87,8 @@ impl Fake {
                 for (name, value) in &reply.headers {
                     head.push_str(&format!("{name}: {value}\r\n"));
                 }
-                let answer = format!("{head}\r\n{}", reply.body);
-                stream.write_all(answer.as_bytes()).await.unwrap();
+                let reply = format!("{head}\r\n{}", reply.body);
+                stream.write_all(reply.as_bytes()).await.unwrap();
             }
         });
         fake

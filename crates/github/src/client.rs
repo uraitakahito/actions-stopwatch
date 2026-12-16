@@ -19,7 +19,9 @@ use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use time::OffsetDateTime;
 
-use crate::api::{Installation, InstalledRepos, Job, JobPage, RateLimit, RateLimits, Run, RunPage};
+use crate::api::{
+    Annotation, Installation, InstalledRepos, Job, JobPage, RateLimit, RateLimits, Run, RunPage,
+};
 use crate::auth::{Auth, BadKey, InstallationToken, Secret};
 
 const BASE: &str = "https://api.github.com";
@@ -27,7 +29,8 @@ const BASE: &str = "https://api.github.com";
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// 応答の本文の大きさの上限。job 100 個の応答でも 1 MB ほど。
 const MAX_BODY: usize = 16 * 1024 * 1024;
-const PER_PAGE: usize = 100;
+/// 一覧の 1 ページの件数。これに満たないページは、終わりのページ。
+pub const PER_PAGE: usize = 100;
 /// 名の変わった repo は、GitHub が新しい path を教える。1 度だけたどる。
 const MAX_MOVES: usize = 1;
 
@@ -251,6 +254,25 @@ impl Client {
         .await
     }
 
+    /// run のいちばん新しい試み。
+    pub async fn run(&mut self, repo: &RepoName, id: u64) -> Result<Run, Error> {
+        self.get(&format!("/repos/{repo}/actions/runs/{id}")).await
+    }
+
+    /// 試み 1 つの job の 1 ページ（1 から）。
+    pub async fn job_page(
+        &mut self,
+        repo: &RepoName,
+        id: u64,
+        attempt: u32,
+        page: u32,
+    ) -> Result<JobPage, Error> {
+        self.get(&format!(
+            "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
+        ))
+        .await
+    }
+
     /// 試み 1 つの job をみな。100 個を越えたらページをめくる。
     /// 途中のページで待ちになると、読めた分も捨てる。窓が 1 度に通す 5 ページ（500 個）を越える試みは、読み終われない。
     pub async fn jobs(
@@ -263,11 +285,7 @@ impl Client {
         // 聞いている間に job が増えると、同じ job が次のページにも出る。
         let mut seen = HashSet::new();
         for page in 1.. {
-            let next: JobPage = self
-                .get(&format!(
-                    "/repos/{repo}/actions/runs/{id}/attempts/{attempt}/jobs?per_page={PER_PAGE}&page={page}"
-                ))
-                .await?;
+            let next = self.job_page(repo, id, attempt, page).await?;
             let empty = next.jobs.is_empty();
             jobs.extend(next.jobs.into_iter().filter(|job| seen.insert(job.id)));
             if empty || jobs.len() >= next.total_count {
@@ -275,6 +293,18 @@ impl Client {
             }
         }
         Ok(jobs)
+    }
+
+    /// job に付いた注記（取り消された訳が、ここにだけ出る）。1 ページ目だけ。
+    pub async fn annotations(
+        &mut self,
+        repo: &RepoName,
+        job: u64,
+    ) -> Result<Vec<Annotation>, Error> {
+        self.get(&format!(
+            "/repos/{repo}/check-runs/{job}/annotations?per_page={PER_PAGE}"
+        ))
+        .await
     }
 
     async fn get<T: DeserializeOwned>(&mut self, path: &str) -> Result<T, Error> {
