@@ -12,6 +12,7 @@ actions_stopwatch_core = { path = "../core" }
 # SQL は動く時に組む形（query・query_as）だけを使う。macros は、移行の SQL を埋め込む migrate!() のため。
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate"] }
 time = "0.3"
+tokio = { version = "1.54", features = ["time"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -117,6 +117,19 @@ async fn running_attempt_is_replaced_when_it_ends_but_not_the_other_way() {
     }
 }
 
+/// 新しい file を、いくつもの接続が同時に開く（server と収集が、初めて一緒に起きた時）。
+#[tokio::test]
+async fn a_new_file_can_be_opened_by_many_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    for n in 0..20 {
+        let db = dir.path().join(format!("{n}.db"));
+        let opened = tokio::join!(Store::open(&db), Store::open(&db), Store::open(&db));
+        for store in [opened.0, opened.1, opened.2] {
+            store.unwrap().close().await;
+        }
+    }
+}
+
 const DB: &str = "STORE_TEST_DB";
 const FIRST: &str = "STORE_TEST_FIRST";
 const ROUNDS: u32 = 100;
@@ -153,10 +166,10 @@ async fn writes_as_another_process() {
 async fn two_processes_share_a_new_file() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("a.db");
-    let children = [another_process(&db, 1), another_process(&db, 2)];
-    for mut child in children {
-        assert!(child.wait().unwrap().success());
-    }
+    // 片方が落ちても、もう片方が終わるまで folder を消さない。
+    let ended = [another_process(&db, 1), another_process(&db, 2)]
+        .map(|mut child| child.wait().unwrap().success());
+    assert_eq!(ended, [true, true]);
     let store = Store::open(&db).await.unwrap();
     let numbers: Vec<u32> = store
         .attempts(attempt(1).run_id)

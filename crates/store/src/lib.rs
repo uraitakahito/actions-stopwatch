@@ -17,9 +17,11 @@ use sqlx::sqlite::{
 };
 use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
+use tokio::time::{Instant, sleep};
 
 /// ほかの process が書き終わるのを待つ長さ。書くのは 1 つの試みごとなので、ふつうは 1 秒も掛からない。
 const BUSY_WAIT: Duration = Duration::from_secs(5);
+const BUSY_RETRY: Duration = Duration::from_millis(20);
 const CONNECTIONS: u32 = 4;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -59,10 +61,7 @@ impl Store {
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .busy_timeout(BUSY_WAIT);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(CONNECTIONS)
-            .connect_with(options)
-            .await?;
+        let pool = connect(options).await?;
         // 2 つの process が同時に起きても、表を作るのは片方だけにする。
         let mut tx = pool.begin_with("begin immediate").await?;
         MIGRATOR.run(&mut *tx).await.map_err(Error::Migrate)?;
@@ -155,6 +154,31 @@ impl Store {
         }
         Ok(attempts)
     }
+}
+
+/// 新しい file を WAL に切り替える時だけ、SQLite は `busy_timeout` を待たずに断る。2 つの process が初めて一緒に起きた時は、
+/// 片方が切り替え終わるまで、ここで待ち直す。
+async fn connect(options: SqliteConnectOptions) -> Result<SqlitePool, sqlx::Error> {
+    let deadline = Instant::now() + BUSY_WAIT;
+    loop {
+        match SqlitePoolOptions::new()
+            .max_connections(CONNECTIONS)
+            .connect_with(options.clone())
+            .await
+        {
+            Err(e) if is_busy(&e) && Instant::now() < deadline => sleep(BUSY_RETRY).await,
+            done => return done,
+        }
+    }
+}
+
+fn is_busy(error: &sqlx::Error) -> bool {
+    const SQLITE_BUSY: i32 = 5;
+    error
+        .as_database_error()
+        .and_then(|e| e.code()?.parse::<i32>().ok())
+        // 下の 8 bit が誤りの種類で、上は細かい訳。
+        .is_some_and(|code| code & 0xff == SQLITE_BUSY)
 }
 
 async fn repo_id(db: &mut SqliteConnection, repo: &RepoName) -> Result<i64, sqlx::Error> {
