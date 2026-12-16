@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # DB の移行を release の tag と比べるため、tag も取る。
+          fetch-depth: 0
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       - run: cargo fmt --all --check
       # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
@@ -30,6 +33,11 @@ jobs:
       - run: cargo test --locked -p actions_stopwatch_sdk
       # 呼ぶ側の crate が build できるか（既定の member の外なので、名指す）。
       - run: cargo build --locked -p actions_stopwatch_client
+      # 出した release の移行の file を、後から変えていないか。続く 3 つは、確かめの script の試験。
+      - run: ci/check-migrations.sh
+      - run: ci/test-check-migrations.sh
+      - run: ci/test-check-release-version.sh
+      - run: ci/test-pull-image.sh
   model:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -68,6 +76,31 @@ jobs:
       - run: ci/gen.sh --diff
       # その確かめが、壊す変わりを本当に止めるか。
       - run: ci/test-gen-diff.sh
+  image:
+    if: github.event_name != 'schedule'
+    # 動かす環境（Apple Container の動く Apple silicon）と同じ CPU の種類（arm64）で作る。
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      # 秘密の走査の道具。release.yml と同じ値にする。
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 元の image を取る（registry との通信が切れたら、取りだけをやり直す）
+        run: ci/pull-image.sh Containerfile
+      - name: image を作る
+        run: docker build --provenance=false --sbom=false -t actions-stopwatch:ci -f Containerfile .
+      - name: gitleaks を入れる（版と checksum を固定）
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C /usr/local/bin gitleaks
+      - name: image に、入ってよい物だけが入っているか（中身の一覧・設定・秘密の走査）
+        run: ci/check-image.sh actions-stopwatch:ci
+      - name: 空の image の中で起き、書いて読め、断るべき物を断り、止めて起こし直せるか
+        run: ci/smoke-image.sh actions-stopwatch:ci
   advisories:
     runs-on: ubuntu-latest
     timeout-minutes: 10
