@@ -5,6 +5,7 @@
 - Rust は `rust-toolchain.toml` のバージョン（rustup が入れる）。
 - 本は mdBook（`mdbook build docs`）。
 - 試験は、App の秘密鍵をその場で作るために `openssl`（3 以上）を使う。鍵の file は repo に置かない。
+- `ci/check-docs-version.sh` は `python3` を使う（標準の部品だけ）。`ci/gen.sh`・`ci/check-image.sh`・`ci/smoke-image.sh` は `jq` を使う。
 
 ## 確かめ
 
