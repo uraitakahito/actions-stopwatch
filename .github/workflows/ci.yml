@@ -40,6 +40,7 @@ jobs:
       - run: ci/check-docs-version.sh
       - run: ci/test-check-docs-version.sh
       - run: ci/test-pull-image.sh
+      - run: ci/test-check-image-absent.sh
   model:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
