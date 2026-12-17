@@ -15,6 +15,7 @@
       { "name": "check-docs-version", "run": ["ci/check-docs-version.sh"] },
       { "name": "test-check-docs-version", "run": ["ci/test-check-docs-version.sh"] },
       { "name": "test-pull-image", "run": ["ci/test-pull-image.sh"] },
+      { "name": "test-check-image-absent", "run": ["ci/test-check-image-absent.sh"] },
     ],
   },
   // 共有の環境。止めると run の収集が止まり、API を読む側の画面にも CI が出なくなる。volume を消すと、測った run が消える。

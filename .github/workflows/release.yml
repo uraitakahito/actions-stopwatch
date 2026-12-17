@@ -80,7 +80,7 @@ jobs:
       contents: write # release を書く
       packages: write # image を置く
     steps:
-      # 取り直しの script（ci/pull-image.sh）だけを使う。
+      # 同じ tag が無いかの確かめ（ci/check-image-absent.sh）と、取り直し（ci/pull-image.sh）の script だけを使う。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: ci
@@ -95,23 +95,13 @@ jobs:
         run: |
           echo "$WANT  out/image.tar.gz" | sha256sum -c -
           gunzip -c out/image.tar.gz | docker load
-      - name: ghcr.io に置く（同じ tag がもうあれば置かない）
+      - name: ghcr.io に置く（同じ tag が無いと分かった時だけ）
         id: push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>inspect.txt; then
-            echo "$IMAGE:$GITHUB_REF_NAME は、もうある。同じ tag を置き直さない（版を上げて出し直す）" >&2
-            exit 1
-          fi
-          # 「無い」と返った時だけ進む。通信の誤りで進むと、出した image を置き替えうる。
-          # denied は、まだ 1 つも置いていない名で返ることがある（本当に許しが無いなら、次の push も断られる）。
-          if ! grep -qiE 'no such manifest|manifest unknown|name unknown|not found|denied' inspect.txt; then
-            cat inspect.txt >&2
-            echo "$IMAGE:$GITHUB_REF_NAME が在るかを聞けない。置かずに止める（この job だけ流し直してよい）" >&2
-            exit 1
-          fi
+          ci/check-image-absent.sh "$IMAGE:$GITHUB_REF_NAME"
           docker tag actions-stopwatch:release "$IMAGE:$GITHUB_REF_NAME"
           docker push "$IMAGE:$GITHUB_REF_NAME"
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_REF_NAME" | awk -F@ -v image="$IMAGE" '$1 == image && !digest { digest = $2 } END { print digest }')

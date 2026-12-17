@@ -5,7 +5,7 @@ image は public で、だれでも取って中を見られます。**出すの�
 1. `Cargo.toml` の `[workspace.package]` の `version` を上げ、`CHANGELOG.md` に `## <version>` の節を足す PR を merge する。`README.md`・[概要](index.md)・[動かす](run.md) に書いたバージョンも一緒に替える（忘れると、CI と push の前の確かめの `ci/check-docs-version.sh` が落ちる。`v<version>` のような置き字は見ない）。
 2. main のその commit に `git tag v<version>` を打ち、tag の commit が origin の main に在るのを確かめてから push する。
 3. job `check`（書き込みの権限が無い）が、tag と `Cargo.toml`・CHANGELOG.md が合うか（`ci/check-release-version.sh`）・tag が main の上にあるか・image の中身（下の「image に入る物」）・動くか（`ci/smoke-image.sh`）を見る。**1 つでも落ちれば、image は出ない。**
-4. job `push` が、確かめたその image を、作り直さずに `ghcr.io/uraitakahito/actions-stopwatch:v<version>` に置き、release に digest と中身の一覧を書く。同じ tag がもうあれば置かない。
+4. job `push` が、確かめたその image を、作り直さずに `ghcr.io/uraitakahito/actions-stopwatch:v<version>` に置き、release に digest と中身の一覧を書く。置くのは、同じ tag が ghcr.io に無いと確かに分かった時だけ（`ci/check-image-absent.sh`）。もうあれば止め、あるか無いかを聞けない時も、3 度聞いてから何も置かずに止める。
 5. job `docs` が、tag の commit の本を GitHub Pages に出す。`docs / deploy` が skipped でなく通ったことと、[動かす](run.md) が新しいバージョンを指すことを見る。
 6. 動かしている物を新しいバージョンにする（初めてなら[初めて起こす](run.md#初めて起こす)、2 度目からは[バージョンを上げる](run.md#バージョンを上げる)）。
 
