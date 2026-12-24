@@ -618,6 +618,7 @@ mod tests {
             201,
             r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
         ));
+        fake.will(Reply::new(204, ""));
         let cli = probe_app(&key_file, "octo/hello", None);
         let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
         let error = out.error.unwrap();
@@ -625,7 +626,8 @@ mod tests {
             error.contains("contents:write") && !error.contains("himitsu"),
             "{error}"
         );
-        assert_eq!(fake.paths().len(), 2);
+        // 取り消しのほかに、その token で聞いた物は無い。
+        assert_eq!(fake.paths()[2..], ["/installation/token"]);
 
         // 他の人も読める DB には書き足さない。
         let db = dir.path().join("loose.db");

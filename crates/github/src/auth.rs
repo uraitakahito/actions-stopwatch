@@ -125,6 +125,14 @@ impl App {
         request.to_string()
     }
 
+    /// 持っていた token が切れかけで、取り直す時か。取り直す時は、入れた所（許された権限）も読み直す
+    /// （App に Checks を後から足して承認したら、次の取り直しから頼む）。
+    pub(crate) fn renewing(&self, now: OffsetDateTime) -> bool {
+        self.token
+            .as_ref()
+            .is_some_and(|kept| kept.expires_at - RENEW_BEFORE <= now)
+    }
+
     /// まだ使える installation token。無ければ取り直す。
     pub(crate) fn token(&self, now: OffsetDateTime) -> Option<Secret> {
         let kept = self.token.as_ref()?;
@@ -136,8 +144,11 @@ impl App {
         Some(&self.token.as_ref()?.permissions)
     }
 
-    /// 読み取りのほかの権限が付いた token は持たず、その権限の名（`名:段`）を返す。
-    pub(crate) fn keep(&mut self, token: InstallationToken) -> Result<Secret, Vec<String>> {
+    /// 読み取りのほかの権限が付いた token は持たず、その権限の名（`名:段`）と、取り消すための token を返す。
+    pub(crate) fn keep(
+        &mut self,
+        token: InstallationToken,
+    ) -> Result<Secret, (Vec<String>, Secret)> {
         let beyond: Vec<String> = token
             .permissions
             .iter()
@@ -145,7 +156,7 @@ impl App {
             .map(|(name, level)| format!("{name}:{level}"))
             .collect();
         if !beyond.is_empty() {
-            return Err(beyond);
+            return Err((beyond, token.token));
         }
         Ok(self.token.insert(token).token.clone())
     }

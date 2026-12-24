@@ -31,9 +31,9 @@ App ID と鍵の file は、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_S
 
 ## 公開でない repo を測る
 
-1. 作った App に Checks を足していなければ、App の設定の Permissions & events → Repository permissions で **Checks: Read-only** を足して保存し、Settings → Applications → Installed GitHub Apps → その App で、権限の更新を承認します（承認するまで、足した権限は効きません）。
+1. 作った App に Checks を足していなければ、App の設定の Permissions & events → Repository permissions で **Checks: Read-only** を足して保存し、Settings → Applications → Installed GitHub Apps → その App で、権限の更新を承認します（承認するまで、足した権限は効きません）。動いている収集には、次に token を取り直す時（1 時間の内）から効きます。それまでに取り消された job は、ただの取り消しとして残ります。
 2. 「Install App」→ 歯車 → Repository access に、測る repo を足します。
 3. `check-app <owner>/<name>` で `○` と `checks:read` を見ます。
 4. 測り続けるなら [`repo add`](cli.md#測る-repo-を決める)、その場で測るなら [`probe --app`](probe.md#公開でない-repo-を測る)。
 
-収集と `probe --app` は、GitHub から token を取るたびに、読み取り（Actions・Checks・Metadata のうち App に許された物）だけを頼みます（`probe` は、測る repo 1 つにも絞ります）。GitHub が読み取りのほかの権限の付いた token を出したら、使わずに止めます。
+収集と `probe --app` は、GitHub から token を取るたびに、読み取り（Actions・Checks・Metadata のうち App に許された物）だけを頼みます（`probe` は、測る repo 1 つにも絞ります）。GitHub が読み取りのほかの権限の付いた token を出したら、使わずに取り消して止めます。

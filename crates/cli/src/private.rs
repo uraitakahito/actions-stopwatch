@@ -14,7 +14,14 @@ const BESIDE: [&str; 2] = ["-wal", "-shm"];
 pub async fn prepare(file: &Path) -> Result<(), String> {
     let mut loose = Vec::new();
     for path in std::iter::once(file.to_owned()).chain(BESIDE.iter().map(|end| beside(file, end))) {
-        match tokio::fs::metadata(&path).await {
+        // symlink はたどらずに断る（先の無い symlink だと、SQLite が先の file を umask のまま作るため）。
+        match tokio::fs::symlink_metadata(&path).await {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!(
+                    "{} は symlink。--app で測った run を残す DB には、file そのものの path を渡す",
+                    path.display()
+                ));
+            }
             Ok(meta) if meta.permissions().mode() & 0o077 != 0 => loose.push(path),
             Ok(_) => {}
             Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -87,5 +94,14 @@ mod tests {
         put(&beside(&db, "-wal"), 0o640).await;
         let error = prepare(&db).await.unwrap_err();
         assert!(error.contains("db-wal"), "{error}");
+        // 先の無い symlink は、たどらずに断る。
+        let link = dir.path().join("link.db");
+        tokio::fs::symlink(dir.path().join("nowhere.db"), &link)
+            .await
+            .unwrap();
+        let error = prepare(&link).await.unwrap_err();
+        assert!(error.contains("symlink"), "{error}");
+        let nowhere = dir.path().join("nowhere.db");
+        assert!(!tokio::fs::try_exists(nowhere).await.unwrap());
     }
 }

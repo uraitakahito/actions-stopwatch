@@ -125,9 +125,9 @@ GitHub の答えでも待つ。
 
 App の秘密鍵・JWT・installation token は、`Debug` でも誤りの文でも出ない型（`crates/github/src/auth.rs` の `Secret`・`AppKey`）で持つ。新しい誤りの文や記録を足す時も、この型の外に中身を出さない。試験（`crates/github/tests/app.rs`）が見ている。
 
-installation token は 1 時間で切れるので、切れる 5 分前から取り直す。401 が返ったら捨て、次に聞く時に取り直す。App の入っている所の番号は覚えておき、取り直しは要求 1 回で済ませる（404 なら聞き直す）。401 と、App 自身として聞いた答えに付く残りの回数は、測るのに使う回数の残りではないので、待ちの判断に使わない。
+installation token は 1 時間で切れるので、切れる 5 分前から取り直す。401 が返ったら捨て、次に聞く時に取り直す。App の入っている所（番号・account・許された権限）は覚えておき、取れなかった後の聞き直しは要求 1 回で済ませる（404 なら聞き直す）。切れた token の取り直しでは、許された権限が増えていないかを見るため、入っている所も聞き直す（1 時間に 1 回）。401 と、App 自身として聞いた答えに付く残りの回数は、測るのに使う回数の残りではないので、待ちの判断に使わない。
 
-token を取る時は、入れた所の答え（`GET /app/installations`）に許された権限のうち、Actions・Checks・Metadata だけを読み取りで頼む（`auth.rs` の `READS`）。`probe --app` は、測る repo 1 つにも絞る。出た token の権限に読み取りのほかの物があれば、持たずに `Error::NotReadOnly` で止める。`check-app` が App に付いた権限を見るのも、token でなく入れた所の答え。
+token を取る時は、入れた所の答え（`GET /app/installations`）に許された権限のうち、Actions・Checks・Metadata だけを読み取りで頼む（`auth.rs` の `READS`）。`probe --app` は、測る repo 1 つにも絞る。出た token の権限に読み取りのほかの物があれば、持たずに、その token で取り消して（`DELETE /installation/token`）から `Error::NotReadOnly` で止める。`check-app` が App に付いた権限を見るのも、token でなく入れた所の答え。
 
 ## 公開でない repo
 

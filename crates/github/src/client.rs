@@ -36,6 +36,8 @@ pub const PER_PAGE: usize = 100;
 const MAX_MOVES: usize = 1;
 /// installation token を取る path の終わり。
 const ACCESS_TOKENS: &str = "/access_tokens";
+/// 今の installation token を取り消す path。
+const REVOKE: &str = "/installation/token";
 
 #[derive(Debug)]
 pub enum Error {
@@ -136,7 +138,7 @@ impl fmt::Display for Error {
             {
                 write!(
                     f,
-                    "GitHub が token を出さなかった（測る repo に GitHub App を入れていないか、App の account の外の repo）: {path}"
+                    "GitHub が token を出さなかった（測る repo に GitHub App を入れていない・App の account の外の repo・名が変わった repo を前の名で名指した（今の名で）・App に無い権限を頼んだ のどれか。check-app で確かめる）: {path}"
                 )
             }
             Self::Rejected { status, path, .. } => write!(f, "GitHub が {status} を返した: {path}"),
@@ -477,6 +479,14 @@ impl Client {
                 None => app.jwt(now).map_err(Error::BadKey)?,
             },
         };
+        if let Auth::App(app) = &mut self.auth
+            && app.renewing(now)
+        {
+            // 切れた token の取り直しでは、許された権限が増えていないかも読み直す（1 時間に 1 回）。
+            // 取れなかった後の聞き直しでは読み直さない（窓が狭い時に、これだけで使い切らないため）。
+            app.forget();
+            app.installed(None);
+        }
         let id = self.installation(&jwt).await?;
         let path = format!("/app/installations/{id}{ACCESS_TOKENS}");
         let request = match &self.auth {
@@ -498,7 +508,16 @@ impl Client {
         }
         let token: InstallationToken =
             serde_json::from_slice(&body).map_err(|_| Error::MalformedToken)?;
-        app.keep(token).map(Some).map_err(Error::NotReadOnly)
+        match app.keep(token) {
+            Ok(token) => Ok(Some(token)),
+            Err((beyond, token)) => {
+                // 使わない token も GitHub では 1 時間生きているので、取り消してから止める（落ちても止める）。
+                let _ = self
+                    .send(Method::DELETE, REVOKE, None, Caller::Token(&token))
+                    .await;
+                Err(Error::NotReadOnly(beyond))
+            }
+        }
     }
 
     /// App の入っている所。1 度聞いたら覚えておく。毎回聞くと、窓が 1 回分ずつしか空かない時に、

@@ -84,12 +84,14 @@ async fn one_token_is_used_until_shortly_before_it_expires() {
     assert_eq!(first[3].1, "Bearer first");
 
     *time.lock().unwrap() = START + Duration::minutes(55);
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
     fake.will(token("second", "2026-12-17T01:55:00Z"));
     fake.will(Reply::new(200, NO_RUNS));
     ask(&mut client).await.unwrap();
-    // 入っている所は、聞き直さない。
-    assert_eq!(heard(&fake)[4].0, "POST /app/installations/5/access_tokens");
-    assert_eq!(heard(&fake)[5].1, "Bearer second");
+    // 切れた token の取り直しでは、許された権限が増えていないかを見るため、入っている所も聞き直す。
+    assert_eq!(heard(&fake)[4].0, "GET /app/installations?per_page=1");
+    assert_eq!(heard(&fake)[5].0, "POST /app/installations/5/access_tokens");
+    assert_eq!(heard(&fake)[6].1, "Bearer second");
 }
 
 #[tokio::test]
@@ -267,6 +269,7 @@ async fn a_token_that_can_write_is_not_used() {
         201,
         r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
     ));
+    fake.will(Reply::new(204, ""));
     let error = ask(&mut client).await.unwrap_err();
     assert!(matches!(error, Error::NotReadOnly(ref beyond) if beyond == &["contents:write"]));
     assert!(!error.to_string().contains("himitsu"));
@@ -275,11 +278,48 @@ async fn a_token_that_can_write_is_not_used() {
     fake.will(Reply::new(200, NO_RUNS));
     ask(&mut client).await.unwrap();
     let asked = heard(&fake);
-    assert_eq!(asked[2].0, "POST /app/installations/5/access_tokens");
+    // 使わない token は、取り消すのにだけ使う。
+    assert_eq!(asked[2].0, "DELETE /installation/token");
+    assert_eq!(asked[2].1, "Bearer ghs_himitsu");
+    assert_eq!(asked[3].0, "POST /app/installations/5/access_tokens");
     assert!(
-        asked
+        asked[3..]
             .iter()
             .all(|(_, bearer)| bearer != "Bearer ghs_himitsu")
+    );
+}
+
+#[tokio::test]
+async fn permissions_granted_later_are_asked_for_when_the_token_is_renewed() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start().await;
+    let (time, mut client) = paced(&fake, &dir).await;
+    let installation = |granted: &str| {
+        Reply::new(
+            200,
+            format!(r#"[{{"id":5,"account":{{"login":"octo"}},"permissions":{granted}}}]"#),
+        )
+    };
+    fake.will(installation(r#"{"actions":"read","metadata":"read"}"#));
+    fake.will(token("first", "2026-12-17T01:00:00Z"));
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    // Checks を足して承認した後、token が切れかけた。
+    *time.lock().unwrap() = START + Duration::minutes(55);
+    fake.will(installation(
+        r#"{"actions":"read","checks":"read","metadata":"read"}"#,
+    ));
+    fake.will(token("second", "2026-12-17T01:55:00Z"));
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    let asked = fake.heard();
+    assert!(asked[1].ends_with(r#"{"permissions":{"actions":"read","metadata":"read"}}"#));
+    assert!(asked[3].starts_with("GET /app/installations?per_page=1"));
+    assert!(
+        asked[4]
+            .ends_with(r#"{"permissions":{"actions":"read","checks":"read","metadata":"read"}}"#),
+        "{}",
+        asked[4]
     );
 }
 

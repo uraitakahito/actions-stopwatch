@@ -35,7 +35,7 @@ cargo run -- probe <owner>/<name> --app
 ```
 
 - 名乗ると、GitHub に聞ける回数は 1 時間に 5000 回になります（App の回数で、普段の `gh` の回数とは別。測り続ける収集と分け合います）。
-- token は、測る repo 1 つと読み取り（Actions・Checks・Metadata のうち App に許された物）だけに絞って取ります。GitHub が読み取りのほかの権限の付いた token を出したら、使わずに止めます。
+- token は、測る repo 1 つと読み取り（Actions・Checks・Metadata のうち App に許された物）だけに絞って取ります。GitHub が読み取りのほかの権限の付いた token を出したら、使わずに取り消して止めます。
 - 名乗れなかった時（鍵の誤り・App を入れていない repo・App の account の外の repo）は、名乗らずに聞き直さず、訳を出して失敗で終わります。
 
 ```text
