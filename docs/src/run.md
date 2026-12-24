@@ -54,24 +54,26 @@ sudo container system dns create box         # 出なければ作る
 
 server が受けるのは、`Host` が `127.0.0.1`・`localhost` の要求だけです（ほかは 403）。browser で開いたほかのページに読ませない・書かせないためです。同じ network の container から読む側は、`Host: 127.0.0.1` に付け替えて送ります。`Origin` の付いた書く要求も 403 です。
 
+同じ network の container は、この道で、測った run をみな読めます。公開でない repo を測るなら、その repo の名・branch・job の名と run の URL も読めるので、信じない container をこの network に置きません。
+
 ## 初めて起こす
 
 先に [GitHub App](github-app.md) を用意し、`.pem` だけを置いた folder を作ります（folder ごと container に見えるので、ほかの物を置きません）。
 
 ```sh
-docker image pull ghcr.io/uraitakahito/actions-stopwatch:v0.1.0
-docker image inspect --format '{{json .RepoDigests}}' ghcr.io/uraitakahito/actions-stopwatch:v0.1.0   # release の digest と同じか（Apple Container は下の命令）
+docker image pull ghcr.io/uraitakahito/actions-stopwatch:v0.2.0
+docker image inspect --format '{{json .RepoDigests}}' ghcr.io/uraitakahito/actions-stopwatch:v0.2.0   # release の digest と同じか（Apple Container は下の命令）
 docker volume create actions-stopwatch-data-v1
 docker run -d --name actions-stopwatch.box -p 127.0.0.1:8809:8809 \
   -v actions-stopwatch-data-v1:/data -v "<鍵の folder>:/keys:ro" \
   -e ACTIONS_STOPWATCH_APP_ID=<App ID> -e ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/<.pem の file の名> \
-  -m 512M --cpus 1 ghcr.io/uraitakahito/actions-stopwatch:v0.1.0
+  -m 512M --cpus 1 ghcr.io/uraitakahito/actions-stopwatch:v0.2.0
 ```
 
 Apple Container では、digest は次の命令で見ます。`container image list` に出る digest は、Apple Container が付ける別の値です。release の digest は、`container image inspect` の `variants` の中に出ます。
 
 ```sh
-container image inspect ghcr.io/uraitakahito/actions-stopwatch:v0.1.0 | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
+container image inspect ghcr.io/uraitakahito/actions-stopwatch:v0.2.0 | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
 ```
 
 - volume を作るのは初めての時だけです。
@@ -100,7 +102,7 @@ docker start actions-stopwatch.box
 2. `curl -s http://127.0.0.1:8809/healthz` が `{"status":"ok","version":"<version>","now":"…"}` を返す（`version` が起こしたバージョン）。
 3. `lsof -nP -iTCP:8809 -sTCP:LISTEN` が `127.0.0.1:8809` だけを出す（`*:` で始まる行があれば LAN に開いている）。Linux の Docker では、頭に `sudo` を付ける（付けないと何も出ない）。
 4. `actions-stopwatch status` が「収集は動いている」と出し、測る repo の一覧の時刻が新しい。server が答えていても、収集は止まっていることがある（「止まっている」「認証が通らない」など、訳が出る）。
-5. 訳が分からなければ `docker logs actions-stopwatch.box` を見る。鍵と token は記録に出ない。
+5. 訳が分からなければ `docker logs actions-stopwatch.box` を見る。鍵と token は記録に出ない。測る repo の名は出るので、公開でない repo を測るなら、記録を写して公開の所に貼らない。
 
 ## CLI を入れる
 

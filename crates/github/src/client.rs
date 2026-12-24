@@ -8,7 +8,7 @@ use std::time::Duration;
 use actions_stopwatch_core::pace::{Reply, Wait};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_store::{self as store, Store};
-use http_body_util::{BodyExt, Empty, Limited};
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::HeaderValue;
 use hyper::{HeaderMap, Method, Request, StatusCode, Uri, header};
@@ -34,6 +34,10 @@ const MAX_BODY: usize = 16 * 1024 * 1024;
 pub const PER_PAGE: usize = 100;
 /// 名の変わった repo は、GitHub が新しい path を教える。1 度だけたどる。
 const MAX_MOVES: usize = 1;
+/// installation token を取る path の終わり。
+const ACCESS_TOKENS: &str = "/access_tokens";
+/// 今の installation token を取り消す path。
+const REVOKE: &str = "/installation/token";
 
 #[derive(Debug)]
 pub enum Error {
@@ -48,12 +52,21 @@ pub enum Error {
     BadKey(BadKey),
     /// App が、どこにも入っていない。
     NotInstalled,
+    /// App を入れた account の外の repo（組織の repo など）。App は作った account にだけ入れる。
+    OutsideAccount {
+        account: String,
+        repo: String,
+    },
+    /// GitHub が出した token に、読み取りのほかの権限が付いていた。使わずに捨てた。
+    NotReadOnly(Vec<String>),
     /// GitHub が 200 でない答えを返した。
     Rejected {
         status: StatusCode,
         path: String,
         /// 残りの回数が 0 の時の、戻る時刻（UNIX 秒）。
         rate_limited_until: Option<i64>,
+        /// どう名乗って聞いたか（訳の字を分けるため）。
+        named: Named,
     },
     /// 応答が、知っている形でない。
     Malformed {
@@ -73,15 +86,60 @@ impl fmt::Display for Error {
             Self::Store(e) => write!(f, "GitHub に送った数を残せない: {e}"),
             Self::BadKey(e) => e.fmt(f),
             Self::NotInstalled => write!(f, "GitHub App が、まだどこにも install されていない"),
+            Self::OutsideAccount { account, repo } => write!(
+                f,
+                "{repo} は、GitHub App を入れた account（{account}）の repo でない。App で測れるのは、App を作った account の repo だけ（組織の repo は測れない）"
+            ),
+            Self::NotReadOnly(beyond) => write!(
+                f,
+                "GitHub が出した token に、読み取りのほかの権限（{}）が付いていた。使わずに止めた",
+                beyond.join(" ")
+            ),
             Self::Rejected {
                 rate_limited_until: Some(_),
                 ..
             } => write!(f, "GitHub に聞ける回数を使い切った"),
-            Self::Rejected { status, path, .. } if *status == StatusCode::UNAUTHORIZED => {
-                write!(f, "GitHub が認証を断った（App ID か鍵の誤り）: {path}")
-            }
-            Self::Rejected { status, path, .. } if *status == StatusCode::NOT_FOUND => {
-                write!(f, "見つからない（名の誤りか、読めない repo）: {path}")
+            Self::Rejected {
+                status,
+                path,
+                named,
+                ..
+            } if *status == StatusCode::UNAUTHORIZED => match named {
+                Named::App => write!(f, "GitHub が認証を断った（App ID か鍵の誤り）: {path}"),
+                Named::Token => {
+                    write!(
+                        f,
+                        "GitHub が token を断った（切れたか、取り消された）: {path}"
+                    )
+                }
+                Named::Nobody => write!(f, "GitHub が認証を求めた: {path}"),
+            },
+            Self::Rejected {
+                status,
+                path,
+                named,
+                ..
+            } if *status == StatusCode::NOT_FOUND => match named {
+                Named::App => write!(
+                    f,
+                    "見つからない（名の誤りか、GitHub App を入れていない repo。App で測れるのは App を作った account の repo だけ。check-app で確かめる）: {path}"
+                ),
+                Named::Token => write!(
+                    f,
+                    "見つからない（名の誤りか、token で読めない repo）: {path}"
+                ),
+                Named::Nobody => write!(
+                    f,
+                    "見つからない（名の誤りか、公開でない repo。公開でない repo は --app で GitHub App として名乗ると読める）: {path}"
+                ),
+            },
+            Self::Rejected { status, path, .. }
+                if *status == StatusCode::UNPROCESSABLE_ENTITY && path.ends_with(ACCESS_TOKENS) =>
+            {
+                write!(
+                    f,
+                    "GitHub が token を出さなかった（測る repo に GitHub App を入れていない・App の account の外の repo・名が変わった repo を前の名で名指した（今の名で）・App に無い権限を頼んだ のどれか。check-app で確かめる）: {path}"
+                )
             }
             Self::Rejected { status, path, .. } => write!(f, "GitHub が {status} を返した: {path}"),
             Self::Malformed { path, source } => {
@@ -104,6 +162,14 @@ impl Error {
             _ => None,
         }
     }
+}
+
+/// どう名乗って聞いたか。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Named {
+    Nobody,
+    Token,
+    App,
 }
 
 /// 前に聞いた時からの違い。
@@ -132,7 +198,7 @@ pub type Clock = Arc<dyn Fn() -> OffsetDateTime + Send + Sync>;
 
 /// 要求は 1 つずつ送る（聞く関数がみな `&mut self` なので、並べて送れない）。
 pub struct Client {
-    http: HyperClient<HttpsConnector<HttpConnector>, Empty<Bytes>>,
+    http: HyperClient<HttpsConnector<HttpConnector>, Full<Bytes>>,
     base: String,
     auth: Auth,
     clock: Clock,
@@ -206,11 +272,65 @@ impl Client {
         Ok(names)
     }
 
-    /// App に付いている権限（名と、`read` か `write`）。1 度も聞いていないか、App でなければ無い。
+    /// 今の token に付いている権限（名と、`read` か `write`）。1 度も聞いていないか、App でなければ無い。
+    /// token は読み取りだけに絞って頼むので、App に許された権限は [`Client::granted`] で見る。
     pub fn permissions(&self) -> Option<&BTreeMap<String, String>> {
         match &self.auth {
             Auth::App(app) => app.permissions(),
             Auth::Anonymous | Auth::Token(_) => None,
+        }
+    }
+
+    /// App を入れた所で許された権限と、入れた account。1 度も token を取っていないか、App でなければ無い。
+    pub fn granted(&self) -> Option<(&BTreeMap<String, String>, Option<&str>)> {
+        match &self.auth {
+            Auth::App(app) => app.installation().map(|i| {
+                let account = i.account.as_ref().map(|a| a.login.as_str());
+                (&i.permissions, account)
+            }),
+            Auth::Anonymous | Auth::Token(_) => None,
+        }
+    }
+
+    /// App で名乗る時、`repo` が App を入れた account の物かを、測る前に確かめる（違えば 404 でなく訳を返す）。
+    /// App でなければ何もしない。
+    pub async fn check_owner(&mut self, repo: &RepoName) -> Result<(), Error> {
+        if !matches!(self.auth, Auth::App(_)) {
+            return Ok(());
+        }
+        let jwt = match &self.auth {
+            Auth::App(app) if app.installation().is_none() => {
+                Some(app.jwt((self.clock)()).map_err(Error::BadKey)?)
+            }
+            _ => None,
+        };
+        if let Some(jwt) = jwt {
+            self.installation(&jwt).await?;
+        }
+        let account = match &self.auth {
+            Auth::App(app) => app
+                .installation()
+                .and_then(|i| i.account.as_ref())
+                .map(|a| a.login.clone()),
+            _ => None,
+        };
+        match account {
+            // GitHub の名は、大文字と小文字を分けない。
+            Some(account) if !account.eq_ignore_ascii_case(repo.owner()) => {
+                Err(Error::OutsideAccount {
+                    account,
+                    repo: repo.to_string(),
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn named(&self) -> Named {
+        match self.auth {
+            Auth::Anonymous => Named::Nobody,
+            Auth::Token(_) => Named::Token,
+            Auth::App(_) => Named::App,
         }
     }
 
@@ -315,7 +435,7 @@ impl Client {
         match self.ask(path, None).await? {
             Answer::New { value, .. } => Ok(value),
             // etag を渡していないので、304 は来ないはず。
-            Answer::Unchanged => Err(rejected(StatusCode::NOT_MODIFIED, path, None)),
+            Answer::Unchanged => Err(rejected(StatusCode::NOT_MODIFIED, path, None, self.named())),
         }
     }
 
@@ -343,7 +463,7 @@ impl Client {
                     target = next;
                     moves += 1;
                 }
-                _ => return Err(refused(status, path, &headers)),
+                _ => return Err(refused(status, path, &headers, self.named())),
             }
         }
     }
@@ -359,10 +479,22 @@ impl Client {
                 None => app.jwt(now).map_err(Error::BadKey)?,
             },
         };
+        if let Auth::App(app) = &mut self.auth
+            && app.renewing(now)
+        {
+            // 切れた token の取り直しでは、許された権限が増えていないかも読み直す（1 時間に 1 回）。
+            // 取れなかった後の聞き直しでは読み直さない（窓が狭い時に、これだけで使い切らないため）。
+            app.forget();
+            app.installed(None);
+        }
         let id = self.installation(&jwt).await?;
-        let path = format!("/app/installations/{id}/access_tokens");
+        let path = format!("/app/installations/{id}{ACCESS_TOKENS}");
+        let request = match &self.auth {
+            Auth::App(app) => app.token_request(),
+            _ => return Ok(None),
+        };
         let (status, headers, body) = self
-            .send(Method::POST, &path, None, Caller::App(&jwt))
+            .send_with(Method::POST, &path, None, Caller::App(&jwt), request)
             .await?;
         let Auth::App(app) = &mut self.auth else {
             return Ok(None);
@@ -372,31 +504,44 @@ impl Client {
             app.installed(None);
         }
         if status != StatusCode::CREATED {
-            return Err(refused(status, &path, &headers));
+            return Err(refused(status, &path, &headers, Named::App));
         }
         let token: InstallationToken =
             serde_json::from_slice(&body).map_err(|_| Error::MalformedToken)?;
-        Ok(Some(app.keep(token)))
+        match app.keep(token) {
+            Ok(token) => Ok(Some(token)),
+            Err((beyond, token)) => {
+                // 使わない token も GitHub では 1 時間生きているので、取り消してから止める（落ちても止める）。
+                let _ = self
+                    .send(Method::DELETE, REVOKE, None, Caller::Token(&token))
+                    .await;
+                Err(Error::NotReadOnly(beyond))
+            }
+        }
     }
 
     /// App の入っている所。1 度聞いたら覚えておく。毎回聞くと、窓が 1 回分ずつしか空かない時に、
     /// これを聞くだけで使い切り、token を取る所まで進めない。
     async fn installation(&mut self, jwt: &Secret) -> Result<u64, Error> {
         if let Auth::App(app) = &self.auth
-            && let Some(id) = app.installation()
+            && let Some(installation) = app.installation()
         {
-            return Ok(id);
+            return Ok(installation.id);
         }
         // 自分の account にだけ入れる App なので、入っている所は 1 つ。
         let path = "/app/installations?per_page=1";
         let (status, headers, body) = self.send(Method::GET, path, None, Caller::App(jwt)).await?;
         if status != StatusCode::OK {
-            return Err(refused(status, path, &headers));
+            return Err(refused(status, path, &headers, Named::App));
         }
         let installations: Vec<Installation> = read(path, &body)?;
-        let Installation { id } = *installations.first().ok_or(Error::NotInstalled)?;
+        let installation = installations
+            .into_iter()
+            .next()
+            .ok_or(Error::NotInstalled)?;
+        let id = installation.id;
         if let Auth::App(app) = &mut self.auth {
-            app.installed(Some(id));
+            app.installed(Some(installation));
         }
         Ok(id)
     }
@@ -418,6 +563,19 @@ impl Client {
         etag: Option<&str>,
         caller: Caller<'_>,
     ) -> Result<(StatusCode, HeaderMap, Bytes), Error> {
+        self.send_with(method, path, etag, caller, String::new())
+            .await
+    }
+
+    /// 本文 `body`（JSON。空なら本文なし）を付けて、1 回だけ送る。
+    async fn send_with(
+        &mut self,
+        method: Method,
+        path: &str,
+        etag: Option<&str>,
+        caller: Caller<'_>,
+        body: String,
+    ) -> Result<(StatusCode, HeaderMap, Bytes), Error> {
         let mut request = Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.base))
@@ -430,8 +588,11 @@ impl Client {
         if let Caller::Token(secret) | Caller::App(secret) = caller {
             request = request.header(header::AUTHORIZATION, authorization(secret)?);
         }
+        if !body.is_empty() {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+        }
         let request = request
-            .body(Empty::new())
+            .body(Full::new(Bytes::from(body)))
             .map_err(|e| Error::Transport(e.to_string()))?;
         if let Some(store) = &self.pace {
             let admitted = store
@@ -512,20 +673,26 @@ fn jobs_path(repo: &RepoName, id: u64, attempt: u32, page: u32) -> String {
     )
 }
 
-fn refused(status: StatusCode, path: &str, headers: &HeaderMap) -> Error {
+fn refused(status: StatusCode, path: &str, headers: &HeaderMap, named: Named) -> Error {
     let until = rate_limited_until(
         status,
         number(headers, "x-ratelimit-remaining"),
         number(headers, "x-ratelimit-reset"),
     );
-    rejected(status, path, until)
+    rejected(status, path, until, named)
 }
 
-fn rejected(status: StatusCode, path: &str, rate_limited_until: Option<i64>) -> Error {
+fn rejected(
+    status: StatusCode,
+    path: &str,
+    rate_limited_until: Option<i64>,
+    named: Named,
+) -> Error {
     Error::Rejected {
         status,
         path: path.to_owned(),
         rate_limited_until,
+        named,
     }
 }
 

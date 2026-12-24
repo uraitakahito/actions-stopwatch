@@ -425,7 +425,10 @@ impl Collector {
                 }
                 return Ok(Step::Wait(pause));
             }
-            Error::BadKey(_) | Error::NotInstalled | Error::MalformedToken => {
+            Error::BadKey(_)
+            | Error::NotInstalled
+            | Error::MalformedToken
+            | Error::NotReadOnly(_) => {
                 self.client = None;
                 return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
             }
@@ -448,7 +451,8 @@ impl Collector {
                 }
                 status => status < 500,
             },
-            Error::Malformed { .. } => true,
+            // OutsideAccount は probe の check_owner からだけ来る（収集では、組織の repo は 404 の字で訳を出す）。
+            Error::Malformed { .. } | Error::OutsideAccount { .. } => true,
         };
         // GitHub は答えた。だめなのは、この 1 件だけ。
         self.failures = 0;

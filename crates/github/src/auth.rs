@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use actions_stopwatch_core::repo::RepoName;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
@@ -13,12 +14,17 @@ use rustls_pki_types::pem::PemObject;
 use serde::Deserialize;
 use time::{Duration, OffsetDateTime};
 
+use crate::api::Installation;
+
 /// JWT の長さ。GitHub が許すのは 10 分まで。
 const JWT_LIFE: Duration = Duration::minutes(9);
 /// GitHub の時計が遅れていても断られないように、始まりを前にずらす。
 const CLOCK_SKEW: Duration = Duration::minutes(1);
 /// installation token は 1 時間で切れる。切れる前に取り直す。
 const RENEW_BEFORE: Duration = Duration::minutes(5);
+/// token に頼む権限。測るのに読むのはこれだけ。入れた所で許されている物だけを、読み取りで頼む。
+/// `checks` は、公開でない repo の注記（取り消された訳）に要る。無くても run と job は読める。
+pub const READS: [&str; 3] = ["actions", "checks", "metadata"];
 
 /// 人にも記録にも見せない字。
 #[derive(Clone, Deserialize)]
@@ -56,8 +62,10 @@ pub enum Auth {
 pub struct App {
     id: u64,
     key: AppKey,
-    /// 入っている所の番号。
-    installation: Option<u64>,
+    /// 入っている所。
+    installation: Option<Installation>,
+    /// token を使える repo を、この名（owner の無い名）だけに絞る。空なら、入れた repo のみな。
+    only: Vec<String>,
     token: Option<InstallationToken>,
 }
 
@@ -78,16 +86,51 @@ impl App {
             id,
             key,
             installation: None,
+            only: Vec::new(),
             token: None,
         }
     }
 
-    pub(crate) fn installation(&self) -> Option<u64> {
-        self.installation
+    /// token を `repo` だけに使えるように絞って取る（漏れても広がらない）。
+    #[must_use]
+    pub fn only(mut self, repo: &RepoName) -> Self {
+        self.only = vec![repo.name().to_owned()];
+        self
     }
 
-    pub(crate) fn installed(&mut self, id: Option<u64>) {
-        self.installation = id;
+    pub(crate) fn installation(&self) -> Option<&Installation> {
+        self.installation.as_ref()
+    }
+
+    pub(crate) fn installed(&mut self, installation: Option<Installation>) {
+        self.installation = installation;
+    }
+
+    /// token を頼む本文: 入れた所で許された [`READS`] を読み取りだけで、repo を絞るなら `repositories` も。
+    pub(crate) fn token_request(&self) -> String {
+        let granted = self.installation.as_ref().map(|i| &i.permissions);
+        let permissions: BTreeMap<&str, &str> = READS
+            .into_iter()
+            .filter(|name| granted.is_some_and(|g| g.contains_key(*name)))
+            .map(|name| (name, "read"))
+            .collect();
+        // 許された権限が分からない時は、絞らずに頼む（空の permissions は送らない）。答えの権限は keep が見る。
+        let mut request = serde_json::json!({});
+        if !permissions.is_empty() {
+            request["permissions"] = serde_json::json!(permissions);
+        }
+        if !self.only.is_empty() {
+            request["repositories"] = serde_json::json!(self.only);
+        }
+        request.to_string()
+    }
+
+    /// 持っていた token が切れかけで、取り直す時か。取り直す時は、入れた所（許された権限）も読み直す
+    /// （App に Checks を後から足して承認したら、次の取り直しから頼む）。
+    pub(crate) fn renewing(&self, now: OffsetDateTime) -> bool {
+        self.token
+            .as_ref()
+            .is_some_and(|kept| kept.expires_at - RENEW_BEFORE <= now)
     }
 
     /// まだ使える installation token。無ければ取り直す。
@@ -101,8 +144,21 @@ impl App {
         Some(&self.token.as_ref()?.permissions)
     }
 
-    pub(crate) fn keep(&mut self, token: InstallationToken) -> Secret {
-        self.token.insert(token).token.clone()
+    /// 読み取りのほかの権限が付いた token は持たず、その権限の名（`名:段`）と、取り消すための token を返す。
+    pub(crate) fn keep(
+        &mut self,
+        token: InstallationToken,
+    ) -> Result<Secret, (Vec<String>, Secret)> {
+        let beyond: Vec<String> = token
+            .permissions
+            .iter()
+            .filter(|(_, level)| level.as_str() != "read")
+            .map(|(name, level)| format!("{name}:{level}"))
+            .collect();
+        if !beyond.is_empty() {
+            return Err((beyond, token.token));
+        }
+        Ok(self.token.insert(token).token.clone())
     }
 
     pub(crate) fn forget(&mut self) {

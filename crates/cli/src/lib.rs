@@ -2,11 +2,13 @@
 
 mod api;
 mod check_app;
+mod private;
 mod probe;
 
 use std::path::{Path, PathBuf};
 
 use actions_stopwatch_core::repo::RepoName;
+use actions_stopwatch_github::auth::{App, Auth};
 use actions_stopwatch_github::client::{Client, Error};
 use actions_stopwatch_store::Store;
 use clap::{Args, Parser, Subcommand};
@@ -25,11 +27,11 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// 直近の run をその場で GitHub に聞き、待ちと実行に分けて出す（公開の repo だけ）
+    /// 直近の run をその場で GitHub に聞き、待ちと実行に分けて出す（名乗らずに公開の repo を。--app で GitHub App として名乗ると、App を入れた公開でない repo も）
     Probe {
         /// 測る repo（owner/name）
         repo: RepoName,
-        /// 新しい方から何本の run を測るか。認証無しで GitHub に聞けるのは 1 時間に 60 回で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
+        /// 新しい方から何本の run を測るか。名乗らずに GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
         #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=50))]
         runs: u8,
         /// step ごとの時間も出す
@@ -38,6 +40,8 @@ enum Command {
         /// 測った run を、この SQLite の DB にも残す（file が無ければ作る）
         #[arg(long, value_name = "FILE")]
         save: Option<PathBuf>,
+        #[command(flatten)]
+        app: ProbeAppArgs,
     },
     /// GitHub App の認証を確かめ、残りの回数と権限を出す
     CheckApp {
@@ -130,6 +134,31 @@ struct AppArgs {
     app_key_file: PathBuf,
 }
 
+/// probe で GitHub App として名乗る旗。`--app` が無ければ、ほかの 2 つ（環境変数も）は見ない。
+#[derive(Debug, Args)]
+struct ProbeAppArgs {
+    /// GitHub App として名乗る（App を入れた、公開でない repo も読める）。App ID と鍵の file は、下の 2 つか環境変数で渡す
+    #[arg(long)]
+    app: bool,
+    /// GitHub App の App ID（--app の時）
+    #[arg(
+        long,
+        env = "ACTIONS_STOPWATCH_APP_ID",
+        hide_env_values = true,
+        allow_hyphen_values = true
+    )]
+    app_id: Option<String>,
+    /// GitHub App の秘密鍵（GitHub が落とす .pem）の file（--app の時）
+    #[arg(
+        long,
+        value_name = "FILE",
+        env = "ACTIONS_STOPWATCH_APP_KEY_FILE",
+        hide_env_values = true,
+        allow_hyphen_values = true
+    )]
+    app_key_file: Option<PathBuf>,
+}
+
 /// 命令の終わり方。途中で止まっても、そこまでに分かった分を出す。
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -178,7 +207,29 @@ pub async fn run_with(
             runs,
             steps,
             save,
+            app,
         } => {
+            let named = app.app;
+            if named {
+                match probe_app(&app).await {
+                    Ok(app) => client = client.authenticated(Auth::App(app.only(&repo))),
+                    Err(e) => {
+                        return Outcome {
+                            error: Some(e),
+                            ..Outcome::default()
+                        };
+                    }
+                }
+            }
+            // 名乗って測った run には、公開でない repo の名が入りうる。DB を自分だけが読める形にしてから開く。
+            if let (true, Some(file)) = (named, &save)
+                && let Err(e) = private::prepare(file).await
+            {
+                return Outcome {
+                    error: Some(e),
+                    ..Outcome::default()
+                };
+            }
             // 開けない file なら、GitHub に聞く回数を使う前に終わる。
             let store = match &save {
                 Some(file) => match Store::open(file).await {
@@ -193,8 +244,12 @@ pub async fn run_with(
                 None => None,
             };
             let mut measured = Vec::new();
-            let stopped =
-                probe::measure(&mut client, &repo, runs, store.as_ref(), &mut measured).await;
+            let stopped = match client.check_owner(&repo).await {
+                Ok(()) => {
+                    probe::measure(&mut client, &repo, runs, store.as_ref(), &mut measured).await
+                }
+                Err(e) => Err(Stopped::GitHub(e)),
+            };
             if let Some(store) = store {
                 store.close().await;
             }
@@ -210,6 +265,14 @@ pub async fn run_with(
             Outcome { shown, error }
         }
     }
+}
+
+/// `--app` の App。App ID と鍵の file のどちらかが無ければ、GitHub に聞く前に終わる。
+async fn probe_app(args: &ProbeAppArgs) -> Result<App, String> {
+    let (Some(id), Some(key_file)) = (&args.app_id, &args.app_key_file) else {
+        return Err("--app には App ID と鍵の file が要る（--app-id と --app-key-file か、環境変数 ACTIONS_STOPWATCH_APP_ID と ACTIONS_STOPWATCH_APP_KEY_FILE）".to_owned());
+    };
+    check_app::app(id, key_file).await
 }
 
 async fn repo(command: RepoCommand, offset: UtcOffset) -> Result<String, String> {
@@ -351,10 +414,13 @@ mod tests {
         let error = check_app(&fake, &key_file).await.error.unwrap();
         assert!(error.contains("認証を断った"), "{error}");
 
-        fake.will(Reply::new(200, r#"[{"id":5}]"#));
+        fake.will(Reply::new(
+            200,
+            r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read","contents":"write","metadata":"read"}}]"#,
+        ));
         fake.will(Reply::new(
             201,
-            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
+            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","metadata":"read"}}"#,
         ));
         fake.will(Reply::new(
             200,
@@ -370,12 +436,224 @@ mod tests {
             "App に要らない権限: contents:write\nApp が入っていない repo: octo/other"
         );
         assert!(out.shown.contains("4990 / 5000"), "{}", out.shown);
+        // 権限は、token でなく入れた所の物を見る（token は読み取りだけに絞って頼む）。
         assert!(
-            out.shown.contains("権限: actions:read contents:write\n"),
+            out.shown.contains(
+                "権限: actions:read contents:write metadata:read\n  Checks の読み取りが無い"
+            ),
+            "{}",
+            out.shown
+        );
+        assert!(
+            out.shown.contains("App を入れた account: octo\n"),
             "{}",
             out.shown
         );
         assert!(out.shown.ends_with("  ○ octo/Hello\n  × octo/other\n"));
         assert!(!out.shown.contains("himitsu"));
+        let asked = fake.heard();
+        let token = asked.iter().find(|r| r.starts_with("POST ")).unwrap();
+        assert!(
+            token.ends_with(r#"{"permissions":{"actions":"read","metadata":"read"}}"#),
+            "{token}"
+        );
+    }
+
+    #[tokio::test]
+    async fn checks_read_is_allowed_and_an_app_without_actions_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("app.pem");
+        tokio::fs::write(&key_file, fake_key::pem(&["2048"]).await)
+            .await
+            .unwrap();
+        for (granted, error) in [
+            (
+                r#"{"actions":"read","checks":"read","metadata":"read"}"#,
+                None,
+            ),
+            (
+                r#"{"metadata":"read"}"#,
+                Some("App に要る権限が無い: actions:read"),
+            ),
+        ] {
+            let fake = Fake::start().await;
+            fake.will(Reply::new(
+                200,
+                format!(r#"[{{"id":5,"account":{{"login":"octo"}},"permissions":{granted}}}]"#),
+            ));
+            fake.will(Reply::new(
+                201,
+                r#"{"token":"t","expires_at":"2099-01-01T00:00:00Z","permissions":{}}"#,
+            ));
+            fake.will(Reply::new(
+                200,
+                r#"{"resources":{"core":{"limit":5000,"remaining":4990,"reset":1797469200}}}"#,
+            ));
+            fake.will(Reply::new(
+                200,
+                r#"{"total_count":1,"repositories":[{"full_name":"octo/hello"}]}"#,
+            ));
+            let cli = Cli::parse_from([
+                "actions-stopwatch",
+                "check-app",
+                "--app-id=42",
+                "--app-key-file",
+                key_file.to_str().unwrap(),
+                "octo/hello",
+            ]);
+            let out = run_with(
+                cli,
+                Client::at(&fake.base),
+                OffsetDateTime::now_utc(),
+                UtcOffset::UTC,
+            )
+            .await;
+            assert_eq!(out.error.as_deref(), error, "{out:?}");
+            assert_eq!(
+                out.shown.contains("Checks の読み取りが無い"),
+                error.is_some()
+            );
+        }
+    }
+
+    /// `--app` で probe する。
+    fn probe_app(key_file: &Path, repo: &str, save: Option<&Path>) -> Cli {
+        let mut args = vec![
+            "actions-stopwatch".to_owned(),
+            "probe".to_owned(),
+            repo.to_owned(),
+            "--app".to_owned(),
+            "--app-id=42".to_owned(),
+            format!("--app-key-file={}", key_file.display()),
+        ];
+        if let Some(save) = save {
+            args.extend(["--save".to_owned(), save.display().to_string()]);
+        }
+        Cli::parse_from(args)
+    }
+
+    #[tokio::test]
+    async fn probe_with_the_app_reads_with_a_token_only_for_that_repo() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("app.pem");
+        tokio::fs::write(&key_file, fake_key::pem(&["2048"]).await)
+            .await
+            .unwrap();
+        let db = dir.path().join("db");
+        let fake = Fake::start().await;
+        fake.will(Reply::new(
+            200,
+            r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read","checks":"read","metadata":"read","contents":"write"}}]"#,
+        ));
+        fake.will(Reply::new(
+            201,
+            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","checks":"read","metadata":"read"}}"#,
+        ));
+        fake.will(Reply::new(200, r#"{"workflow_runs":[]}"#));
+        let cli = probe_app(&key_file, "octo/hello", Some(&db));
+        let now = datetime!(2026-12-17 00:02 UTC);
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        assert_eq!(
+            out,
+            Outcome {
+                shown: "run が無い\n".to_owned(),
+                error: None
+            }
+        );
+        let asked = fake.heard();
+        assert!(
+            asked[1].ends_with(
+                r#"{"permissions":{"actions":"read","checks":"read","metadata":"read"},"repositories":["hello"]}"#
+            ),
+            "{}",
+            asked[1]
+        );
+        assert!(asked[2].contains("authorization: Bearer ghs_himitsu"));
+        use std::os::unix::fs::PermissionsExt;
+        let mode = tokio::fs::metadata(&db).await.unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[tokio::test]
+    async fn probe_with_the_app_stops_before_measuring_what_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("app.pem");
+        let now = datetime!(2026-12-17 00:02 UTC);
+        // 鍵が無い・App ID が無い: GitHub に聞かずに終わる。
+        let cli = Cli::parse_from(["actions-stopwatch", "probe", "octo/hello", "--app"]);
+        let out = run_with(cli, Client::at("http://127.0.0.1:1"), now, UtcOffset::UTC).await;
+        if std::env::var_os("ACTIONS_STOPWATCH_APP_ID").is_none() {
+            assert!(
+                out.error
+                    .unwrap()
+                    .contains("--app には App ID と鍵の file が要る")
+            );
+        }
+        tokio::fs::write(&key_file, fake_key::pem(&["2048"]).await)
+            .await
+            .unwrap();
+
+        // 組織の repo: App を入れた account の外。token を取らずに終わる。
+        let fake = Fake::start().await;
+        fake.will(Reply::new(
+            200,
+            r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read"}}]"#,
+        ));
+        let cli = probe_app(&key_file, "some-org/hello", None);
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        let error = out.error.unwrap();
+        assert!(
+            error.contains("App を作った account の repo だけ"),
+            "{error}"
+        );
+        assert_eq!(fake.paths(), ["/app/installations?per_page=1"]);
+
+        // write の付いた token は使わない。
+        let fake = Fake::start().await;
+        fake.will(Reply::new(
+            200,
+            r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read"}}]"#,
+        ));
+        fake.will(Reply::new(
+            201,
+            r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
+        ));
+        fake.will(Reply::new(204, ""));
+        let cli = probe_app(&key_file, "octo/hello", None);
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        let error = out.error.unwrap();
+        assert!(
+            error.contains("contents:write") && !error.contains("himitsu"),
+            "{error}"
+        );
+        // 取り消しのほかに、その token で聞いた物は無い。
+        assert_eq!(fake.paths()[2..], ["/installation/token"]);
+
+        // 他の人も読める DB には書き足さない。
+        let db = dir.path().join("loose.db");
+        tokio::fs::write(&db, "").await.unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let loose = std::fs::Permissions::from_mode(0o644);
+        tokio::fs::set_permissions(&db, loose).await.unwrap();
+        let fake = Fake::start().await;
+        let cli = probe_app(&key_file, "octo/hello", Some(&db));
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        assert!(out.error.unwrap().contains("chmod 600"));
+        assert!(fake.heard().is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_the_app_flag_probe_stays_anonymous_and_says_how_to_read_private_repos() {
+        let fake = Fake::start().await;
+        fake.will(Reply::new(404, "{}"));
+        let cli = Cli::parse_from(["actions-stopwatch", "probe", "octo/secret"]);
+        let now = datetime!(2026-12-17 00:02 UTC);
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        assert!(
+            out.error
+                .unwrap()
+                .contains("--app で GitHub App として名乗ると読める")
+        );
+        assert!(!fake.heard()[0].contains("authorization:"));
     }
 }
