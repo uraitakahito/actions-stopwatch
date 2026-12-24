@@ -5,8 +5,8 @@ impl super::Client {
     ///
     /// - The fluent builder is configurable:
     ///   - [`repo(impl Into<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::repo) / [`set_repo(Option<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::set_repo):<br>required: **false**<br>この repo の物だけ。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定は 100）。<br>
-    ///   - [`next_token(impl Into<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::set_next_token):<br>required: **false**<br>次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定は 100）。<br>
+    ///   - [`next_token(impl Into<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_runs::builders::ListRunsFluentBuilder::set_next_token):<br>required: **false**<br>次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。<br>
     /// - On success, responds with [`ListRunsOutput`](crate::operation::list_runs::ListRunsOutput) with field(s):
     ///   - [`attempts(Vec::<RunAttempt>)`](crate::operation::list_runs::ListRunsOutput::attempts): (undocumented)
     ///   - [`next_token(Option<String>)`](crate::operation::list_runs::ListRunsOutput::next_token): 続きがあれば、その印。

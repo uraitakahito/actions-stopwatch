@@ -16,7 +16,7 @@ pub struct Standing {
     pub heartbeat: OffsetDateTime,
 }
 
-/// 状態の変わった所と、その番号（頁の続きは、番号の小さい方へ）。
+/// 状態の変わった所と、その番号（ページの続きは、番号の小さい方へ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Numbered {
     pub id: i64,

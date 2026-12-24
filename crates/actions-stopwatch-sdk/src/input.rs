@@ -100,9 +100,9 @@ impl RemoveRepoInput {
 pub struct ListRunsInput {
     /// この repo の物だけ。
     pub repo: ::std::option::Option<::std::string::String>,
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub max_results: ::std::option::Option<i32>,
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListRunsInput {
@@ -110,11 +110,11 @@ impl ListRunsInput {
     pub fn repo(&self) -> ::std::option::Option<&str> {
         self.repo.as_deref()
     }
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -164,9 +164,9 @@ pub struct ListRunTimelinesInput {
     pub to: ::aws_smithy_types::DateTime,
     /// この repo の物だけ。
     pub repo: ::std::option::Option<::std::string::String>,
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub max_results: ::std::option::Option<i32>,
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListRunTimelinesInput {
@@ -182,11 +182,11 @@ impl ListRunTimelinesInput {
     pub fn repo(&self) -> ::std::option::Option<&str> {
         self.repo.as_deref()
     }
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -221,17 +221,17 @@ impl GetCollectorStateInput {
     ::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::PartialEq, ::std::fmt::Debug, ::std::hash::Hash,
 )]
 pub struct ListCollectorEventsInput {
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub max_results: ::std::option::Option<i32>,
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListCollectorEventsInput {
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -871,7 +871,7 @@ pub(crate) mod list_runs_input_internal {
             self.repo = input.map(|v| v.into());
             self
         }
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub(crate) fn set_max_results(
             mut self,
             input: Option<
@@ -883,7 +883,7 @@ pub(crate) mod list_runs_input_internal {
             self.max_results = input.map(|v| v.into());
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub(crate) fn set_next_token(
             mut self,
             input: Option<
@@ -957,12 +957,12 @@ pub mod list_runs_input {
             self.repo = input;
             self
         }
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub fn max_results(mut self, input: ::std::option::Option<i32>) -> Self {
             self.max_results = input;
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub fn next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
             self.next_token = input;
             self
@@ -1289,7 +1289,7 @@ pub(crate) mod list_run_timelines_input_internal {
             self.repo = input.map(|v| v.into());
             self
         }
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub(crate) fn set_max_results(
             mut self,
             input: Option<
@@ -1301,7 +1301,7 @@ pub(crate) mod list_run_timelines_input_internal {
             self.max_results = input.map(|v| v.into());
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub(crate) fn set_next_token(
             mut self,
             input: Option<
@@ -1409,12 +1409,12 @@ pub mod list_run_timelines_input {
             self.repo = input;
             self
         }
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub fn max_results(mut self, input: ::std::option::Option<i32>) -> Self {
             self.max_results = input;
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub fn next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
             self.next_token = input;
             self
@@ -1562,7 +1562,7 @@ pub(crate) mod list_collector_events_input_internal {
             ::std::option::Option<crate::constrained::MaybeConstrained<crate::model::NextToken>>,
     }
     impl Builder {
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub(crate) fn set_max_results(
             mut self,
             input: Option<
@@ -1574,7 +1574,7 @@ pub(crate) mod list_collector_events_input_internal {
             self.max_results = input.map(|v| v.into());
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub(crate) fn set_next_token(
             mut self,
             input: Option<
@@ -1633,12 +1633,12 @@ pub mod list_collector_events_input {
         pub(crate) next_token: ::std::option::Option<::std::string::String>,
     }
     impl Builder {
-        /// 1 頁の数（既定は 100）。
+        /// 1 ページの数（既定は 100）。
         pub fn max_results(mut self, input: ::std::option::Option<i32>) -> Self {
             self.max_results = input;
             self
         }
-        /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+        /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
         pub fn next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
             self.next_token = input;
             self

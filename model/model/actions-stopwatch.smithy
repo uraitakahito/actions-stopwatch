@@ -40,11 +40,11 @@ service ActionsStopwatch {
 @timestampFormat("date-time")
 timestamp DateTime
 
-/// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+/// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
 @length(min: 1, max: 512)
 string NextToken
 
-/// 1 頁の数（既定は 100）。
+/// 1 ページの数（既定は 100）。
 @range(min: 1, max: 1000)
 integer MaxResults
 
