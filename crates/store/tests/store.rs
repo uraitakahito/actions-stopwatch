@@ -365,7 +365,7 @@ async fn a_period_takes_in_whatever_overlaps_it() {
 async fn pages_join_without_a_gap_or_a_repeat() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db")).await.unwrap();
-    // 同じ秒に始まった run が、頁の境をまたぐ。
+    // 同じ秒に始まった run が、ページの境をまたぐ。
     let same = (Duration::ZERO, Some(Duration::minutes(1)));
     let later = (Duration::seconds(1), Some(Duration::minutes(1)));
     save_runs(&store, &[same, same, same, later, later]).await;

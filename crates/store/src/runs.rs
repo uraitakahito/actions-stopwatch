@@ -27,7 +27,7 @@ pub struct Kept {
     pub jobs: Vec<Job>,
 }
 
-/// 並びの中の、試みの場所。頁の続きは、前の頁の最後の試みの場所から始める。
+/// 並びの中の、試みの場所。ページの続きは、前のページの最後の試みの場所から始める。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub started_at: OffsetDateTime,

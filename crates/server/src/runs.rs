@@ -67,13 +67,13 @@ pub async fn list_run_timelines(
     })
 }
 
-// ---- 頁 ----
+// ---- ページ ----
 
 pub fn limit(asked: Option<i32>) -> u32 {
     asked.map_or(PAGE, i32::unsigned_abs)
 }
 
-/// 1 つ多く引いた並びを頁に切り、続きがあれば、その印を作る。
+/// 1 つ多く引いた並びをページに切り、続きがあれば、その印を作る。
 fn cut(mut found: Vec<Kept>, limit: u32) -> (Vec<Kept>, Option<String>) {
     let limit = limit as usize;
     let more = found.len() > limit;

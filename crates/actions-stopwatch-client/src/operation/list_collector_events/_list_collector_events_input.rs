@@ -3,17 +3,17 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct ListCollectorEventsInput {
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub max_results: ::std::option::Option<i32>,
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListCollectorEventsInput {
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -37,31 +37,31 @@ pub struct ListCollectorEventsInputBuilder {
     pub(crate) next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListCollectorEventsInputBuilder {
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.max_results = ::std::option::Option::Some(input);
         self
     }
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.max_results = input;
         self
     }
-    /// 1 頁の数（既定は 100）。
+    /// 1 ページの数（既定は 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         &self.max_results
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn next_token(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next_token = ::std::option::Option::Some(input.into());
         self
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn set_next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next_token = input;
         self
     }
-    /// 次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。
+    /// 次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
     }

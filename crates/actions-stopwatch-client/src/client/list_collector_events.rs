@@ -4,8 +4,8 @@ impl super::Client {
     /// This operation supports pagination; See [`into_paginator()`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::into_paginator).
     ///
     /// - The fluent builder is configurable:
-    ///   - [`max_results(i32)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定は 100）。<br>
-    ///   - [`next_token(impl Into<String>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::set_next_token):<br>required: **false**<br>次の頁の印。中は読まず、前の答えの `nextToken` をそのまま渡す。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定は 100）。<br>
+    ///   - [`next_token(impl Into<String>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_collector_events::builders::ListCollectorEventsFluentBuilder::set_next_token):<br>required: **false**<br>次のページの印。中は読まず、前の答えの `nextToken` をそのまま渡す。<br>
     /// - On success, responds with [`ListCollectorEventsOutput`](crate::operation::list_collector_events::ListCollectorEventsOutput) with field(s):
     ///   - [`events(Vec::<CollectorEvent>)`](crate::operation::list_collector_events::ListCollectorEventsOutput::events): (undocumented)
     ///   - [`next_token(Option<String>)`](crate::operation::list_collector_events::ListCollectorEventsOutput::next_token): 続きがあれば、その印。
