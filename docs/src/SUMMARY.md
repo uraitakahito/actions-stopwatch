@@ -5,7 +5,7 @@
 # 使う
 
 - [その場で測る](probe.md)
-- [残した run を読む](cli.md)
+- [記録した run を見る](cli.md)
 - [GitHub App を用意する](github-app.md)
 - [動かす](run.md)
 - [測り方](measuring.md)
