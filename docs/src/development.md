@@ -79,7 +79,7 @@ server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必
 |---|---|
 | `ACTIONS_STOPWATCH_DB` | DB の path（必ず渡す） |
 | `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` | GitHub App の番号と、秘密鍵の file。認証が通らなくなると file を読み直すので、鍵は置き替えるだけでよい |
-| `ACTIONS_STOPWATCH_TOKEN` | App の代わりに使う token（手元の試し用）。App の 2 つと一緒には渡せない |
+| `ACTIONS_STOPWATCH_TOKEN` | App の代わりに使う token（手元の試し用）。App の 2 つと一緒には渡せない。値を環境変数で渡すので、子の process や container の設定に写りやすい。公開でない repo を測り続けるのには使わず、App を使う |
 | `ACTIONS_STOPWATCH_INTERVAL` | repo ごとに一覧を聞く間の秒数（10〜3600。既定は 120）。測る repo が多く、一覧だけで 1 時間の窓の半分を越えると、記録に警告が出る |
 | `ACTIONS_STOPWATCH_CALLS` | 下の 4 つの窓の回数（既定は `5,20,120,500`） |
 
@@ -126,6 +126,16 @@ GitHub の答えでも待つ。
 App の秘密鍵・JWT・installation token は、`Debug` でも誤りの文でも出ない型（`crates/github/src/auth.rs` の `Secret`・`AppKey`）で持つ。新しい誤りの文や記録を足す時も、この型の外に中身を出さない。試験（`crates/github/tests/app.rs`）が見ている。
 
 installation token は 1 時間で切れるので、切れる 5 分前から取り直す。401 が返ったら捨て、次に聞く時に取り直す。App の入っている所の番号は覚えておき、取り直しは要求 1 回で済ませる（404 なら聞き直す）。401 と、App 自身として聞いた答えに付く残りの回数は、測るのに使う回数の残りではないので、待ちの判断に使わない。
+
+token を取る時は、入れた所の答え（`GET /app/installations`）に許された権限のうち、Actions・Checks・Metadata だけを読み取りで頼む（`auth.rs` の `READS`）。`probe --app` は、測る repo 1 つにも絞る。出た token の権限に読み取りのほかの物があれば、持たずに `Error::NotReadOnly` で止める。`check-app` が App に付いた権限を見るのも、token でなく入れた所の答え。
+
+## 公開でない repo
+
+公開でない repo の名・branch・workflow・job・step の名と run の URL を、公開の所（この repo・本・CI・issue）に出さない。
+
+- 文書の例・試験の fixture・画面の写しは、作り物の名（`octo/hello` など）で書き、作り物の DB から撮る。動いている 8809 番から撮らない。
+- 試験は偽の GitHub だけに聞く。本物の鍵と token を repo にも CI の secret にも置かない。
+- 実物の公開でない repo での確かめは、開発の会話や PR の外（自分の terminal）でし、PR・commit・課題に写すのは作り物の名にする。
 
 ## TLS
 

@@ -1,5 +1,7 @@
 //! GitHub の Actions の API が返す JSON のうち、使う欄だけ。
 
+use std::collections::BTreeMap;
+
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Conclusion, Status};
 use serde::de::DeserializeOwned;
@@ -11,6 +13,17 @@ use time::OffsetDateTime;
 #[derive(Clone, Debug, Deserialize)]
 pub struct Installation {
     pub id: u64,
+    /// 入れた account。
+    #[serde(default)]
+    pub account: Option<Account>,
+    /// 入れた所で許された権限（名と、`read` か `write`）。
+    #[serde(default)]
+    pub permissions: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Account {
+    pub login: String,
 }
 
 /// 残りの回数（`GET /rate_limit`）。

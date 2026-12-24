@@ -58,7 +58,7 @@ impl Fake {
         Self { replies, ..fake }
     }
 
-    /// 要求（1 行目と header）を `answer` に渡して答える。
+    /// 要求（1 行目と header と、あれば本文）を `answer` に渡して答える。
     pub async fn answering(answer: impl Fn(&str) -> Reply + Send + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake = Self {
@@ -71,7 +71,23 @@ impl Fake {
             loop {
                 let (mut stream, _) = listener.accept().await.unwrap();
                 let mut request = Vec::new();
-                while !request.ends_with(b"\r\n\r\n") {
+                // header の終わりまでと、content-length の分の本文まで読む。
+                let mut want = None;
+                loop {
+                    if want.is_none()
+                        && let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n")
+                    {
+                        let head = String::from_utf8_lossy(&request[..end]).to_lowercase();
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length: "))
+                            .and_then(|n| n.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        want = Some(end + 4 + length);
+                    }
+                    if want.is_some_and(|want| request.len() >= want) {
+                        break;
+                    }
                     if stream.read_buf(&mut request).await.unwrap() == 0 {
                         break;
                     }
@@ -99,7 +115,7 @@ impl Fake {
         self.replies.lock().unwrap().push_back(reply);
     }
 
-    /// 届いた要求（1 行目と header）。
+    /// 届いた要求（1 行目と header と、あれば本文）。
     pub fn heard(&self) -> Vec<String> {
         self.heard.lock().unwrap().clone()
     }

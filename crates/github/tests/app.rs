@@ -200,7 +200,7 @@ async fn keys_and_tokens_never_become_text() {
     let auth = app().await;
     assert_eq!(
         format!("{auth:?}"),
-        "App(App { id: 42, key: （秘密鍵）, installation: None, token: None })"
+        "App(App { id: 42, key: （秘密鍵）, installation: None, only: [], token: None })"
     );
     let fixed = Auth::Token(Secret::new("ghs_himitsu\n"));
     assert_eq!(format!("{fixed:?}"), "Token(（秘密）)");
@@ -234,6 +234,78 @@ async fn keys_and_tokens_never_become_text() {
             assert!(!text.contains("himitsu") && !text.contains("ey"), "{text}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_token_is_asked_only_for_reading_what_the_installation_allows() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    fake.will(Reply::new(
+        200,
+        r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read","contents":"write","metadata":"read"}}]"#,
+    ));
+    fake.will(token("token", "2099-01-01T00:00:00Z"));
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    let asked = fake.heard();
+    // Checks が許されていなければ頼まない（run と job は読める）。repo は絞らない（収集は repo をいくつも読む）。
+    assert!(
+        asked[1].ends_with(r#"{"permissions":{"actions":"read","metadata":"read"}}"#),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[1].contains("content-type: application/json"));
+    assert_eq!(client.granted().unwrap().1, Some("octo"));
+}
+
+#[tokio::test]
+async fn a_token_that_can_write_is_not_used() {
+    let fake = Fake::start().await;
+    let mut client = Client::at(&fake.base).authenticated(app().await);
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
+    fake.will(Reply::new(
+        201,
+        r#"{"token":"ghs_himitsu","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","contents":"write"}}"#,
+    ));
+    let error = ask(&mut client).await.unwrap_err();
+    assert!(matches!(error, Error::NotReadOnly(ref beyond) if beyond == &["contents:write"]));
+    assert!(!error.to_string().contains("himitsu"));
+    // 持たないので、次も取り直す。
+    fake.will(token("fresh", "2099-01-01T00:00:00Z"));
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    let asked = heard(&fake);
+    assert_eq!(asked[2].0, "POST /app/installations/5/access_tokens");
+    assert!(
+        asked
+            .iter()
+            .all(|(_, bearer)| bearer != "Bearer ghs_himitsu")
+    );
+}
+
+#[tokio::test]
+async fn a_refusal_says_which_way_of_naming_was_refused() {
+    let fake = Fake::start().await;
+    let fixed = Auth::Token(Secret::new("fixed"));
+    let mut by_token = Client::at(&fake.base).authenticated(fixed);
+    fake.will(Reply::new(401, "{}"));
+    let error = ask(&mut by_token).await.unwrap_err().to_string();
+    assert!(
+        error.contains("token を断った（切れたか、取り消された）"),
+        "{error}"
+    );
+    fake.will(Reply::new(404, "{}"));
+    let error = ask(&mut by_token).await.unwrap_err().to_string();
+    assert!(error.contains("token で読めない repo"), "{error}");
+
+    let mut by_app = Client::at(&fake.base).authenticated(app().await);
+    will_give_token(&fake, "token", "2099-01-01T00:00:00Z");
+    fake.will(Reply::new(401, "{}"));
+    let error = ask(&mut by_app).await.unwrap_err().to_string();
+    assert!(error.contains("App ID か鍵の誤り"), "{error}");
+    fake.will(Reply::new(422, "{}"));
+    let error = ask(&mut by_app).await.unwrap_err().to_string();
+    assert!(error.contains("token を出さなかった"), "{error}");
 }
 
 #[tokio::test]

@@ -425,7 +425,10 @@ impl Collector {
                 }
                 return Ok(Step::Wait(pause));
             }
-            Error::BadKey(_) | Error::NotInstalled | Error::MalformedToken => {
+            Error::BadKey(_)
+            | Error::NotInstalled
+            | Error::MalformedToken
+            | Error::NotReadOnly(_) => {
                 self.client = None;
                 return Ok(Step::Wait(self.hold(now, &e, Reason::Unauthorized)));
             }
@@ -448,7 +451,7 @@ impl Collector {
                 }
                 status => status < 500,
             },
-            Error::Malformed { .. } => true,
+            Error::Malformed { .. } | Error::OutsideAccount { .. } => true,
         };
         // GitHub は答えた。だめなのは、この 1 件だけ。
         self.failures = 0;

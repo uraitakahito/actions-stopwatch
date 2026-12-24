@@ -2,6 +2,16 @@
 
 版ごとに、API と DB の移行が変わったかを書く。
 
+## 0.2.0
+
+公開でない repo も、GitHub App で測れるようにした。API と DB の移行は変わらない（前の版へ戻せる）。
+
+- `actions-stopwatch probe` に `--app`（と `--app-id`・`--app-key-file`、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE`）を足した。GitHub App として名乗り、App を入れた公開でない repo も測る。旗が無ければ、今までどおり名乗らない。App を入れた account の外の repo（組織の repo など）は、測る前に訳を出して止める。
+- `probe --app` の `--save` は、DB を自分だけが読める file として作り、自分のほかにも読める DB には書き足さない。
+- 収集と `probe --app` は、installation token を読み取り（Actions・Checks・Metadata のうち App に許された物）だけに絞って頼み（`probe` は測る repo 1 つにも）、読み取りのほかの権限が付いた token は使わずに止める。
+- `check-app` は Checks の読み取りを認める（公開でない repo の、取り消された訳に要る）。権限は token でなく App を入れた所の物を見る。Actions の読み取りが無い App は失敗にする。App を入れた account も出す。
+- GitHub の 401・404 の訳の字を、名乗り方（名乗らない・token・App）で分けた。token の誤りに「App ID か鍵の誤り」と出なくなった。
+
 ## 0.1.0
 
 初めの release。
