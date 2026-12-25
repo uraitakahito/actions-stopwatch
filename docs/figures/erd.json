@@ -1,0 +1,540 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "actions-stopwatch の DB の作り",
+    "locale": "ja",
+    "output": "erd.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "translations": {
+      "diagram.description.erd": "actions-stopwatch の DB の表と、表どうしの結び。",
+      "node.context.erd": "表"
+    }
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "repos",
+      "label": "repos",
+      "sublabel": "測る repo",
+      "tag": "測った run",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "recorded_since",
+          "type": "integer"
+        },
+        {
+          "name": "listed_at",
+          "type": "integer"
+        },
+        {
+          "name": "next_list_at",
+          "type": "integer"
+        },
+        {
+          "name": "list_failures",
+          "type": "integer"
+        },
+        {
+          "name": "list_error",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "attempts",
+      "label": "attempts",
+      "sublabel": "run の試み",
+      "tag": "測った run",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "run_id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "repo",
+          "type": "integer",
+          "key": "fk",
+          "references": "repos.id"
+        },
+        {
+          "name": "run_number",
+          "type": "integer"
+        },
+        {
+          "name": "workflow",
+          "type": "text"
+        },
+        {
+          "name": "event",
+          "type": "text"
+        },
+        {
+          "name": "branch",
+          "type": "text"
+        },
+        {
+          "name": "commit_title",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "conclusion",
+          "type": "text"
+        },
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "integer"
+        },
+        {
+          "name": "updated_at",
+          "type": "integer"
+        },
+        {
+          "name": "ended_at",
+          "type": "integer"
+        },
+        {
+          "name": "seen_at",
+          "type": "integer"
+        },
+        {
+          "name": "jobs_known",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "jobs",
+      "label": "jobs",
+      "sublabel": "試みの job",
+      "tag": "測った run",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "run_id",
+          "type": "integer",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "attempts.run_id"
+        },
+        {
+          "name": "attempt",
+          "type": "integer",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "attempts.number"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "conclusion",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "integer"
+        },
+        {
+          "name": "started_at",
+          "type": "integer"
+        },
+        {
+          "name": "completed_at",
+          "type": "integer"
+        },
+        {
+          "name": "runner",
+          "type": "text"
+        },
+        {
+          "name": "cancel_reason",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "steps",
+      "label": "steps",
+      "sublabel": "job の step",
+      "tag": "測った run",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "run_id",
+          "type": "integer",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "jobs.run_id"
+        },
+        {
+          "name": "attempt",
+          "type": "integer",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "jobs.attempt"
+        },
+        {
+          "name": "job",
+          "type": "integer",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "jobs.id"
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "conclusion",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "integer"
+        },
+        {
+          "name": "completed_at",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "fetch_queue",
+      "label": "fetch_queue",
+      "sublabel": "GitHub に後で聞く物",
+      "tag": "GitHub に聞く",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "repo",
+          "type": "integer",
+          "key": "fk",
+          "references": "repos.id"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "run_id",
+          "type": "integer",
+          "key": "uk"
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "key": "uk"
+        },
+        {
+          "name": "job",
+          "type": "integer",
+          "key": "uk"
+        },
+        {
+          "name": "later",
+          "type": "integer"
+        },
+        {
+          "name": "due_at",
+          "type": "integer"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "tries",
+          "type": "integer"
+        },
+        {
+          "name": "refused_since",
+          "type": "integer"
+        },
+        {
+          "name": "error",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "api_calls",
+      "label": "api_calls",
+      "sublabel": "送った要求",
+      "tag": "GitHub に聞く",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "api_hold",
+      "label": "api_hold",
+      "sublabel": "GitHub の答えで決まった待ち",
+      "tag": "GitHub に聞く",
+      "row": 3,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "until",
+          "type": "integer"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "refusals",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "collector_events",
+      "label": "collector_events",
+      "sublabel": "収集の状態が変わった所",
+      "tag": "収集の状態",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "integer"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "window",
+          "type": "integer"
+        },
+        {
+          "name": "resumes_at",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "id": "collector_heartbeat",
+      "label": "collector_heartbeat",
+      "sublabel": "収集が最後に動いていた時刻",
+      "tag": "収集の状態",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "integer",
+          "key": "pk"
+        },
+        {
+          "name": "at",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "a_r",
+      "from": "attempts",
+      "to": "repos",
+      "label": "repo = id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "j_a",
+      "from": "jobs",
+      "to": "attempts",
+      "label": "run_id・attempt",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "s_j",
+      "from": "steps",
+      "to": "jobs",
+      "label": "run_id・attempt・job",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "q_r",
+      "from": "fetch_queue",
+      "to": "repos",
+      "label": "repo = id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "q_a",
+      "from": "fetch_queue",
+      "to": "attempts",
+      "label": "run_id・number",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    },
+    {
+      "id": "q_j",
+      "from": "fetch_queue",
+      "to": "jobs",
+      "label": "run_id・number・job",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "fromSide": "bottom",
+      "toSide": "right",
+      "identifying": false,
+      "variant": "dashed",
+      "toOptional": true
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "DB",
+      "items": [
+        "SQLite の file 1 つ（WAL）。server と収集の 2 つの process が同じ file を開き、この DB だけでつながる。path は環境変数 ACTIONS_STOPWATCH_DB で渡す。",
+        "表を作るのは crates/store/migrations/ の SQL。DB を開いた process が、まだ当てていない物を当てる。",
+        "どの表も strict（列の型に合わない値は入らない）。時刻は UNIX 秒の整数で、api_calls と api_hold だけがミリ秒。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "表ごとの解説",
+      "items": [
+        "列の型と意味、行を足す時と消す時は、[表ごとの解説のページ](tables.html)にある。表の名から、その表の欄へ飛ぶ。",
+        "[repos](tables.html#repos): 測る repo",
+        "[attempts](tables.html#attempts): run の試み",
+        "[jobs](tables.html#jobs): 試みの job",
+        "[steps](tables.html#steps): job の step",
+        "[fetch_queue](tables.html#fetch-queue): GitHub に後で聞く物",
+        "[api_calls](tables.html#api-calls): 送った要求",
+        "[api_hold](tables.html#api-hold): GitHub の答えで決まった待ち",
+        "[collector_events](tables.html#collector-events): 収集の状態が変わった所",
+        "[collector_heartbeat](tables.html#collector-heartbeat): 収集が最後に動いていた時刻"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "実線と点線の結び",
+      "items": [
+        "実線は外部キー。親の行を消すと、子の行も消える（on delete cascade）。repos の 1 行を消すと、その repo の試み・job・step・後で聞く物がみな消える。",
+        "点線は、値で結ぶ所。外部キーは無く、DB は結びを確かめない。fetch_queue の行は、まだ残していない試みも指す。",
+        "fetch_queue の number と job は、kind に要らなければ 0（どの試み・どの job も指さない）。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "決まり",
+      "items": [
+        "測る単位は run でなく試み。流し直した run は、試みごとに attempts の 1 行になる。",
+        "PK は主キー、UK は一意。組で主キーか一意の物（jobs の run_id・attempt・id など）は、組の列のどれにも付けた。",
+        "ほかの表と結ばない表が 4 つある。api_calls と api_hold は GitHub に聞く間を置くため、collector_events と collector_heartbeat は収集の状態を見せるため。",
+        "api_hold と collector_heartbeat は、多くても 1 行。"
+      ]
+    }
+  ]
+}

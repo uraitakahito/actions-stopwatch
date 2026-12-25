@@ -12,3 +12,5 @@ build-dir = "book"
 git-repository-url = "https://github.com/uraitakahito/actions-stopwatch"
 edit-url-template = "https://github.com/uraitakahito/actions-stopwatch/edit/main/docs/{path}"
 site-url = "/actions-stopwatch/"
+# 目次に、Archify で描いた DB の図（figures/erd.html）への link を足す（中身は docs/sidebar-figures.js）。
+additional-js = ["sidebar-figures.js"]

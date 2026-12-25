@@ -3,7 +3,7 @@
 ## 道具
 
 - Rust は `rust-toolchain.toml` のバージョン（rustup が入れる）。
-- 本は mdBook（`mdbook build docs`）。
+- 本は mdBook（`mdbook build docs`）。本の図は [Archify](https://github.com/tt-a1i/archify) で描く（下の「[本の図を描き直す](#本の図を描き直す)」）。
 - 試験は、App の秘密鍵をその場で作るために `openssl`（3 以上）を使う。鍵の file は repo に置かない。
 - `ci/check-docs-version.sh` は `python3` を使う（標準の部品だけ）。`ci/gen.sh`・`ci/check-image.sh`・`ci/smoke-image.sh` は `jq` を使う。
 
@@ -20,6 +20,7 @@
 | 生成した物が定義と同じか | `ci/gen.sh --check` | CI（job は `model`） |
 | 定義が最新の release から壊れていないか | `ci/gen.sh --diff`（その確かめの試験は `ci/test-gen-diff.sh`） | CI（job は `model`） |
 | 本 | `mdbook build docs` | push の前と CI |
+| 本の図 | `ci/docs-figures.sh --check`（`docs/src/figures/` の HTML が、元の `docs/figures/` の file の今の中身から描いた物か） | push の前と CI（job は `docs`） |
 | 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
 | tag と版・CHANGELOG が合うか | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
 | 文書に書いた版が `Cargo.toml` の版と同じか | `ci/check-docs-version.sh`（試験は `ci/test-check-docs-version.sh`） | push の前と CI |
@@ -40,7 +41,7 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 |---|---|
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方・収集の状態） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
-| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`。表の図は [DB の作り](figures/erd.html)、列の意味は [表ごとの解説](figures/tables.html)）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
 | `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/launcher`（`actions-stopwatch-launcher`） | container の中で server と収集を起こし、落ちたら起こし直し、止める合図を渡す process |
@@ -120,6 +121,28 @@ GitHub の答えでも待つ。
 | 待つ長さを言わずに、聞きすぎだと断られた | 1 分から、続くたびに倍（1 時間まで） |
 
 どの待ちも、今から 1 日を越えない。送った時刻と待ちは DB に残すので、起こし直しても続く。時計が戻されて残した時刻が先になっていたら、今に寄せる（戻った分の時間、止まらないように）。
+
+## 本の図を描き直す
+
+本の図のページは 2 つで、どちらも [Archify](https://github.com/tt-a1i/archify) で描いた HTML を commit した物（本を作る時も CI も、Archify を取りに行かない）。`ci/docs-figures.sh` が、元の `docs/figures/` から `docs/src/figures/` に描く。
+
+| ページ | 元 | 中身 |
+|---|---|---|
+| [DB の作り](figures/erd.html) | `docs/figures/erd.json`（Archify の ERD の JSON。書き方は Archify の `schemas/erd.schema.json`） | 操作できる ERD。表・列・結びのほか、DB の開き方・表ごとの解説への link・結びの種類・決まりを、図の脇の札（`cards`）に書く |
+| [表ごとの解説](figures/tables.html) | `docs/figures/tables.archify.md`（Archify の解説のページの下書き。書き方は Archify の `references/explainer-authoring.md`） | 表ごとの列の型と意味・行を足す時と消す時・結ぶ表の小さな図 |
+
+md のページでないので `SUMMARY.md` には載せず、目次の「作る」の終わりの「DB の作り」は `docs/sidebar-figures.js`（`docs/book.toml` の `additional-js`）が足す。表ごとの解説は目次に載せず、ERD の札「表ごとの解説」の表の名から、その表の欄へ飛ぶ。札は字だけなので、札の中の `[字](tables.html#<欄>)` を `ci/docs-figures.sh` が描く時に link にする。
+
+1. 表や列を足したら（`crates/store/migrations/` に移行を足したら）、同じ PR で `docs/figures/erd.json` と `docs/figures/tables.archify.md` を直す。移行と図が合うかを見る確かめは無いので、ここは人が見る。
+2. Archify を取って置き、`ARCHIFY` にその `bin/archify.mjs` の path を入れて描く（node が要る。Archify のバージョンは `ci/docs-figures.sh` の `ARCHIFY_VERSION` に固めてあり、違うと落ちる）。
+
+   ```sh
+   git clone --depth 1 --branch v3.3.5 https://github.com/tt-a1i/archify <置く folder>   # ARCHIFY_VERSION の tag
+   node <置く folder>/archify/bin/archify.mjs validate erd docs/figures/erd.json --quality showcase
+   ARCHIFY=<置く folder>/archify/bin/archify.mjs ci/docs-figures.sh
+   ```
+
+3. 元と HTML を、一緒に commit する。HTML の 2 行目の注の hash が元の今の中身と違うと、`ci/docs-figures.sh --check`（push の前と CI）が落ちる（描き直し忘れ）。
 
 ## 鍵と token
 
