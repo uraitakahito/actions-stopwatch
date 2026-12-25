@@ -2,7 +2,7 @@
 
 GitHub Actions の run と job の時刻を GitHub の API から定期的に読み、runner を待った時間と動いていた時間に分けて SQLite に残す、手元で動かすサービス。
 
-公開の repo は名乗らずにその場で測れる（`probe`）。公開でない repo は、読み取りだけの GitHub App で測る（`probe --app` と収集。[GitHub App を用意する](docs/src/github-app.md)）。
+公開の repo は認証なしでその場で測れる（`probe`）。公開でない repo は、読み取りだけの GitHub App で測る（`probe --app` と収集。[GitHub App を用意する](docs/src/github-app.md)）。
 
 v0.2.0 を出した（image は `ghcr.io/uraitakahito/actions-stopwatch:v0.2.0`。CLI は image に入れず、手元で `cargo install` する）。変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
