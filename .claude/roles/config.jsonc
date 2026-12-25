@@ -8,6 +8,7 @@
       { "name": "clippy", "run": ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"] },
       { "name": "doc", "run": ["cargo", "doc", "--locked", "--workspace", "--no-deps"], "env": { "RUSTDOCFLAGS": "-D warnings" } },
       { "name": "test", "run": ["cargo", "test", "--locked"] },
+      { "name": "docs-figures", "run": ["ci/docs-figures.sh", "--check"] },
       { "name": "docs-build", "run": ["mdbook", "build", "docs"] },
       { "name": "check-migrations", "run": ["ci/check-migrations.sh"] },
       { "name": "test-check-migrations", "run": ["ci/test-check-migrations.sh"] },
