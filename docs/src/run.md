@@ -102,7 +102,7 @@ docker start actions-stopwatch.box
 2. `curl -s http://127.0.0.1:8809/healthz` が `{"status":"ok","version":"<version>","now":"…"}` を返す（`version` が起こしたバージョン）。
 3. `lsof -nP -iTCP:8809 -sTCP:LISTEN` が `127.0.0.1:8809` だけを出す（`*:` で始まる行があれば LAN に開いている）。Linux の Docker では、頭に `sudo` を付ける（付けないと何も出ない）。
 4. `actions-stopwatch status` が「収集は動いている」と出し、測る repo の一覧の時刻が新しい。server が答えていても、収集は止まっていることがある（「止まっている」「認証が通らない」など、訳が出る）。
-5. ほかの container から名 `actions-stopwatch.box` が引ける（Apple Container で、ほかの container から API を読む時だけ）。起こし直した後は、host の port が戻っても、DNS が新しい IP を答えるまで 1 分を超えることがある（2026-12-25 に artifact-shelf を 2.2.0 に上げた時は約 76 秒。その間、lightboard から artifact-shelf の名が引けず、lightboard の `/api/pages` が 503 だった）。下の 2 行目が、`container list` に出る `actions-stopwatch.box` の IP を返せば引けた。何も返らない・前の IP が返る間は、10 秒ほど置いて打ち直す。3 分を過ぎても返らなければ、`container system dns list` に `box` が在るかを見る。在るのに返らなければ、名で呼ぶ側がつながるかを見て、つながらなければ落ちとして扱う（roster を使う host では `roster ask tpm` で知らせる）。
+5. ほかの container から名 `actions-stopwatch.box` が引ける（Apple Container で、ほかの container から API を読む時だけ）。起こし直した後は、host の port が戻っても、DNS が新しい IP を答えるまで 1 分を超えることがある（2026-12-25 に、ほかの container の起こし直しで約 76 秒）。下の 2 行目が、`container list` に出る `actions-stopwatch.box` の IP を返せば引けた。何も返らない・前の IP が返る間は、10 秒ほど置いて打ち直す。3 分を過ぎても返らなければ、版は戻さない（作り直すと同じ待ちがまた起きる）。`container system dns list` に `box` が在るかと、名で呼ぶ側がつながるかを見て、つながらなければ落ちとして知らせる（roster を使う host では `roster ask tpm`）。
 
    ```sh
    container network inspect default | grep ipv4Gateway   # DNS の番地（status.ipv4Gateway）
