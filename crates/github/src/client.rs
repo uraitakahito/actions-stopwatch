@@ -130,7 +130,7 @@ impl fmt::Display for Error {
                 ),
                 Named::Nobody => write!(
                     f,
-                    "見つからない（名の誤りか、公開でない repo。公開でない repo は --app で GitHub App として名乗ると読める）: {path}"
+                    "見つからない（名の誤りか、公開でない repo。公開でない repo は --app で GitHub App として認証すると読める）: {path}"
                 ),
             },
             Self::Rejected { status, path, .. }

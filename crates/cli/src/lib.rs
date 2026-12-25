@@ -27,11 +27,11 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// 直近の run をその場で GitHub に聞き、待ちと実行に分けて出す（名乗らずに公開の repo を。--app で GitHub App として名乗ると、App を入れた公開でない repo も）
+    /// 直近の run をその場で GitHub に聞き、待ちと実行に分けて出す（認証なしで測れるのは公開の repo だけ。--app で GitHub App として認証すると、App を入れた公開でない repo も測れる）
     Probe {
         /// 測る repo（owner/name）
         repo: RepoName,
-        /// 新しい方から何本の run を測るか。名乗らずに GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
+        /// 新しい方から何本の run を測るか。認証なしで GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
         #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=50))]
         runs: u8,
         /// step ごとの時間も出す
@@ -137,7 +137,7 @@ struct AppArgs {
 /// probe で GitHub App として名乗る旗。`--app` が無ければ、ほかの 2 つ（環境変数も）は見ない。
 #[derive(Debug, Args)]
 struct ProbeAppArgs {
-    /// GitHub App として名乗る（App を入れた、公開でない repo も読める）。App ID と鍵の file は、下の 2 つか環境変数で渡す
+    /// GitHub App として認証する（App を入れた、公開でない repo も読める）。App ID と鍵の file は、下の 2 つか環境変数で渡す
     #[arg(long)]
     app: bool,
     /// GitHub App の App ID（--app の時）
@@ -652,7 +652,7 @@ mod tests {
         assert!(
             out.error
                 .unwrap()
-                .contains("--app で GitHub App として名乗ると読める")
+                .contains("--app で GitHub App として認証すると読める")
         );
         assert!(!fake.heard()[0].contains("authorization:"));
     }
