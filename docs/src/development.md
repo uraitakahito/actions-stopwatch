@@ -24,7 +24,7 @@
 | 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
 | tag と版・CHANGELOG が合うか | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
 | 文書に書いた版が `Cargo.toml` の版と同じか | `ci/check-docs-version.sh`（試験は `ci/test-check-docs-version.sh`） | push の前と CI |
-| 元の image の取り直し | `ci/pull-image.sh <file>`（試験は `ci/test-pull-image.sh`） | CI と release |
+| 元の image の取り直し | `ci/pull-image.sh [--contexts <file>] <file>`（試験は `ci/test-pull-image.sh`。`Containerfile` の元の image は ECR Public（`public.ecr.aws/docker/library/rust`）から取り、取り元の IP の取りの量の上限（login 無しは IP ごとに月 500 GB。GitHub の runner は IP を分け合うので、待っても直らない）で断られたら、`--contexts` の時は同じ digest を mirror.gcr.io（`mirror.gcr.io/library/rust`）から取り、`docker build --build-context` で `FROM` の名をそれに替える。Rust の版を上げたら、mirror.gcr.io にも同じ digest があるかを `docker buildx imagetools inspect mirror.gcr.io/library/rust:<版>-alpine` で見る） | CI と release |
 | 同じ tag の image が無いか | `ci/check-image-absent.sh <image:tag>`（試験は `ci/test-check-image-absent.sh`） | release（試験は push の前と CI） |
 | image の中身と、動くか | `ci/check-image.sh <image>`・`ci/smoke-image.sh <image>`（docker の要る Linux だけ。中身は[release を出す](release.md#image-に入る物)） | CI（job は `image`）と release |
 | 弱点と license | `cargo deny --workspace check advisories licenses` | CI（PR ごとと週に 1 度） |
