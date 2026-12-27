@@ -90,10 +90,14 @@ jobs:
       GITLEAKS_SHA256: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ECR Public が取り元の IP の取りの量の上限で断ったら、予備の取り先（mirror.gcr.io）から同じ digest で取り、
+      # build に渡す旗（--build-context）を contexts.txt に書く（ci/pull-image.sh の --contexts。ACTSW-6）。
       - name: 元の image を取る（registry との通信が切れたら、取りだけをやり直す）
-        run: ci/pull-image.sh Containerfile
-      - name: image を作る
-        run: docker build --provenance=false --sbom=false -t actions-stopwatch:ci -f Containerfile .
+        run: ci/pull-image.sh --contexts "$RUNNER_TEMP/contexts.txt" Containerfile
+      - name: image を作る（予備から取った元の image は、--build-context で FROM の名に替える）
+        run: |
+          mapfile -t contexts <"$RUNNER_TEMP/contexts.txt"
+          docker build "${contexts[@]}" --provenance=false --sbom=false -t actions-stopwatch:ci -f Containerfile .
       - name: gitleaks を入れる（版と checksum を固定）
         run: |
           curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$RUNNER_TEMP/gitleaks.tar.gz" \

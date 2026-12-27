@@ -36,13 +36,15 @@ jobs:
         run: |
           ci/check-release-version.sh "$GITHUB_REF_NAME"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag が main の上に無い" >&2; exit 1; }
+      # ECR Public が取り元の IP の取りの量の上限で断ったら、予備の取り先（mirror.gcr.io）から同じ digest で取る（ci.yml の job image と同じ）。
       - name: 元の image を取る（registry との通信が切れたら、取りだけをやり直す）
-        run: ci/pull-image.sh Containerfile
+        run: ci/pull-image.sh --contexts "$RUNNER_TEMP/contexts.txt" Containerfile
       # 出どころの記録（provenance・SBOM）は付けない。付ける時は、中身を見てから。
       # label は、もう public な値の 3 つだけ（ci/check-image.sh が名を突き合わせる）。ARG・--build-arg・--secret は使わない。
-      - name: image を作る
+      - name: image を作る（予備から取った元の image は、--build-context で FROM の名に替える）
         run: |
-          docker build --provenance=false --sbom=false -f Containerfile -t actions-stopwatch:release \
+          mapfile -t contexts <"$RUNNER_TEMP/contexts.txt"
+          docker build "${contexts[@]}" --provenance=false --sbom=false -f Containerfile -t actions-stopwatch:release \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
