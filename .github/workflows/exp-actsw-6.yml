@@ -1,0 +1,37 @@
+name: exp-actsw-6
+# ACTSW-6 の試し（merge の前に消す）。ECR Public が「Data limit exceeded」で断った時の予備の道を、本物の Containerfile で通す。
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  spare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: ECR Public の取りにだけ「Data limit exceeded」を返す docker を、PATH の頭に置く
+        run: |
+          mkdir -p "$RUNNER_TEMP/fake"
+          cat >"$RUNNER_TEMP/fake/docker" <<'FAKE'
+          #!/usr/bin/env bash
+          if [ "$1" = pull ] && [[ "${*: -1}" == public.ecr.aws/* ]]; then
+            echo "Error response from daemon: toomanyrequests: Data limit exceeded" >&2
+            exit 1
+          fi
+          exec /usr/bin/docker "$@"
+          FAKE
+          chmod +x "$RUNNER_TEMP/fake/docker"
+      - name: 元の image を先に取る（偽の docker で）
+        run: PATH="$RUNNER_TEMP/fake:$PATH" ci/pull-image.sh --contexts "$RUNNER_TEMP/contexts.txt" Containerfile
+      - name: build に渡す旗と、ECR Public を塞ぐ
+        run: |
+          cat "$RUNNER_TEMP/contexts.txt"
+          [ -s "$RUNNER_TEMP/contexts.txt" ]
+          echo '0.0.0.0 public.ecr.aws' | sudo tee -a /etc/hosts
+      - name: image を作る（ci.yml の job image と同じ形）
+        run: |
+          mapfile -t contexts <"$RUNNER_TEMP/contexts.txt"
+          docker build "${contexts[@]}" --provenance=false --sbom=false -t actions-stopwatch:ci -f Containerfile .
+      - name: 空の image の中で起きるか
+        run: ci/smoke-image.sh actions-stopwatch:ci
