@@ -4,7 +4,7 @@
 cargo run -- probe <owner>/<name>
 ```
 
-直近の run を GitHub に聞き、job ごとに、runner を待った時間と動いていた時間を出します。`--app` を付けなければ認証なしで問い合わせるので、読めるのは公開の repo だけです。公開でない repo（private）は、`--app` で [GitHub App](github-app.md) として認証すると読めます（下の「公開でない repo を測る」）。
+直近の run を GitHub に聞き、job ごとに、runner を待った時間と動いていた時間を出します。`--app` を付けなければ認証なしで問い合わせるので、読めるのは公開の repo だけです。private repoは、`--app` で [GitHub App](github-app.md) として認証すると読めます（下の「公開でない repo を測る」）。
 
 ```text
 ci.yml #376 試み 1  通った  12-17 02:18:26 から  待ち 0:04  実行 6:39  （push・main）
