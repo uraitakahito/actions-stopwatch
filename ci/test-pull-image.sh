@@ -98,6 +98,12 @@ if grep -qF '秒待って取り直す' "$work/out.txt"; then
   echo "NG: 量の上限で断った取り先を、待って取り直した" >&2
   fail=1
 fi
+# 終わりの行まで流れたか。macOS の bash 3.2 は UTF-8 の locale で `$ref（` の全角の字の頭の byte まで変数の名に読み、
+# set -u で止まっても EXIT の trap のせいで 0 で終わる（local-16）。終了コードだけでは気づけないので、字で見る。
+if ! grep -qF "取った: ${a}（予備の $spare から）" "$work/out.txt"; then
+  echo "NG: 予備から取った後の「取った:」の行が無い（途中で止まった）" >&2
+  fail=1
+fi
 expect "予備との通信が切れたら、予備を取り直す" 0 3 "::warning::" "$limit
 $eof" --contexts "$work/ctx.txt" "$work/Containerfile"
 if [ "$(sed -n 3p "$work/calls.txt")" != "pull --quiet $spare" ] || [ "$(grep -c '' "$work/ctx.txt")" != 1 ]; then
