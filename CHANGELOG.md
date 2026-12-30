@@ -2,6 +2,14 @@
 
 版ごとに、API と DB の移行が変わったかを書く。
 
+## 次の版（まだ出していない）
+
+出す時に、この見出しを `## <版>` に替え、版全体で API と DB の移行が変わったかを書く（[release の手順](docs/src/release.md) の 1）。
+
+- `actions-stopwatch probe` の `--runs <数>` を `--limit <数>`（短い名 `-L`）に替えた。`runs` の `--limit` と同じ名にした。前の名 `--runs` も当分は受け、同じに動くが、`--limit` に替わったことを stderr に出す。`--runs` は、`--limit` を入れた版の次の minor の版で外す。手順書や script の `--runs` は、それまでに `--limit` に替える。
+- `actions-stopwatch runs` の `--limit` にも、短い名 `-L` を足した（`gh run list` に揃えた）。
+- この 2 つでは、API と DB の移行は変わらない。
+
 ## 0.2.0
 
 公開でない repo も、GitHub App で測れるようにした。API と DB の移行は変わらない（前の版へ戻せる）。
