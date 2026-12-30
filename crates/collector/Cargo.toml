@@ -18,6 +18,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 
 [dev-dependencies]
 serde_json = "1"
+# 一覧の回の印（api_calls）を、DB をじかに読んで見る。
+sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio"] }
 tempfile = "3"
 time = { version = "0.3", features = ["formatting", "macros"] }
 tokio = { version = "1.54", features = ["io-util", "net", "process"] }

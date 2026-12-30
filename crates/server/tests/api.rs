@@ -317,7 +317,12 @@ async fn the_collector_tells_what_it_is_doing_and_why() {
         window: Some(Duration::minutes(10)),
     };
     app.store.collector_held(pause, now).await.unwrap();
-    app.store.list_failed(&repo(), "だめ", now).await.unwrap();
+    let call = app.store.admit_call(now).await.unwrap().unwrap();
+    let counted = app
+        .store
+        .list_failed(&repo(), "だめ", now, Some(call))
+        .await;
+    assert!(counted.unwrap());
     let waiting = app.get("/api/collector").await;
     let event = json!({
         "state": "waiting", "since": text(now), "reason": "call_limit",

@@ -277,6 +277,32 @@ impl World {
             .collect()
     }
 
+    /// 一覧の回の印の付いた要求の数（`listed`・`failed`）。
+    async fn marks(&self) -> (i64, i64) {
+        let options =
+            sqlx::sqlite::SqliteConnectOptions::new().filename(self.dir.path().join("a.db"));
+        let pool = sqlx::SqlitePool::connect_with(options).await.unwrap();
+        let count = |listing: &'static str| {
+            sqlx::query_scalar(
+                "select count(*) from api_calls where repo is not null and listing = ?1",
+            )
+            .bind(listing)
+            .fetch_one(&pool)
+        };
+        let marks = (
+            count("listed").await.unwrap(),
+            count("failed").await.unwrap(),
+        );
+        pool.close().await;
+        marks
+    }
+
+    /// 続けて取れなかった数と、その訳。
+    async fn failures(&self) -> (u32, Option<String>) {
+        let listing = self.store.listings().await.unwrap().remove(0);
+        (listing.failures, listing.error)
+    }
+
     /// 届いた要求のうち、path がこの字で終わる物の数。
     fn asked(&self, end: &str) -> usize {
         let paths = self.fake.paths();
@@ -649,4 +675,77 @@ async fn a_token_github_could_not_give_is_not_a_sign_in_that_failed() {
         let last = world.states().await.pop();
         assert_eq!(last, Some((State::Waiting, Some(reason))), "{status}");
     }
+}
+
+#[tokio::test]
+async fn a_list_of_many_pages_is_marked_once_on_its_last_call() {
+    let world = World::new().await;
+    for id in 1..=150 {
+        world.hub().passed(id, START - Duration::seconds(id as i64));
+    }
+    let mut collector = world.collector();
+    // 1 回目の一覧（2 ページ）を取り終えるまで。
+    while world.asked("&page=2") == 0 {
+        assert_ne!(collector.step().await.unwrap(), Step::Idle);
+    }
+    assert_eq!(world.marks().await, (1, 0));
+    assert_eq!(world.failures().await, (0, None));
+}
+
+#[tokio::test]
+async fn a_refused_second_page_is_marked_on_its_own_call() {
+    let world = World::new().await;
+    for id in 1..=150 {
+        world.hub().passed(id, START - Duration::seconds(id as i64));
+    }
+    world.hub().broken = Some(("&page=2", 404));
+    let mut collector = world.collector();
+    while world.asked("&page=2") == 0 {
+        collector.step().await.unwrap();
+    }
+    // 1 ページ目の要求には、取れた印も取れなかった印も付かない。
+    assert_eq!(world.marks().await, (0, 1));
+    let (failures, error) = world.failures().await;
+    assert_eq!(failures, 1);
+    // 訳は、断られた 2 ページ目の要求の物。
+    let error = error.unwrap();
+    assert!(error.contains("&page=2"), "{error}");
+
+    world.hub().broken = None;
+    world.drive(&mut collector, 10 * MINUTE).await;
+    assert_eq!(world.failures().await, (0, None));
+    assert_eq!(world.marks().await.1, 1);
+}
+
+#[tokio::test]
+async fn an_unchanged_list_is_marked_as_listed() {
+    let world = World::new().await;
+    world.hub().passed(1, START - 20 * MINUTE);
+    let mut collector = world.collector();
+    world.drive(&mut collector, 30 * MINUTE).await;
+    let lists = world
+        .fake
+        .heard()
+        .iter()
+        .filter(|r| r.contains("/actions/runs?"))
+        .count();
+    // 304 の回も、取れた回として 1 つずつ印が付く。
+    assert_eq!(world.marks().await, (lists as i64, 0));
+    assert_eq!(world.failures().await, (0, None));
+}
+
+#[tokio::test]
+async fn lists_that_did_not_reach_github_are_counted_every_third_time() {
+    let mut world = World::new().await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    world.fake.base = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let mut collector = world.collector();
+    // 届かない回を 3 回まで。間は 1 分・2 分（全体の待ち）。
+    for _ in 0..3 {
+        assert!(matches!(collector.step().await.unwrap(), Step::Wait(_)));
+        world.set(world.now() + 10 * MINUTE);
+    }
+    assert_eq!(world.failures().await.0, 1);
+    assert_eq!(world.marks().await, (0, 1));
 }
