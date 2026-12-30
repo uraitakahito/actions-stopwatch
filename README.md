@@ -4,7 +4,7 @@ GitHub Actions の run と job の時刻を GitHub の API から定期的に読
 
 公開の repo は認証なしでその場で測れる（`probe`）。公開でない repo は、読み取りだけの GitHub App で測る（`probe --app` と収集。[GitHub App を用意する](docs/src/github-app.md)）。
 
-v0.2.0 を出した（image は `ghcr.io/uraitakahito/actions-stopwatch:v0.2.0`。CLI は image に入れず、手元で `cargo install` する）。変えたことは [CHANGELOG.md](CHANGELOG.md)。
+v0.3.0 を出した（image は `ghcr.io/uraitakahito/actions-stopwatch:v0.3.0`。CLI は image に入れず、手元で `cargo install` する）。変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
 - 本の原文: [docs/src/](docs/src/index.md)（[動かす](docs/src/run.md)・[開発](docs/src/development.md)）。公開した本: <https://uraitakahito.github.io/actions-stopwatch/>
 - license: MIT（[LICENSE](LICENSE)）

@@ -2,13 +2,13 @@
 
 版ごとに、API と DB の移行が変わったかを書く。
 
-## 次の版（まだ出していない）
+## 0.3.0
 
-出す時に、この見出しを `## <版>` に替え、版全体で API と DB の移行が変わったかを書く（[release の手順](docs/src/release.md) の 1）。
+API は変わらない。**DB の移行 `0005_list_calls` が足された。この版で起こした後は、前の版（0.2.0）へ戻せない**（前の版は、知らない移行の当たった DB を開かない）。版を上げる前に、必ず DB の写しを取る（[動かす](docs/src/run.md) の「[DB を写して残す](docs/src/run.md#db-を写して残す)」。上げ方は同じページの「[バージョンを上げる](docs/src/run.md#バージョンを上げる)」）。駄目で前の版へ戻す時は、その写しを戻してから前の版で起こす。
 
-- `actions-stopwatch probe` の `--runs <数>` を `--limit <数>`（短い名 `-L`）に替えた。`runs` の `--limit` と同じ名にした。前の名 `--runs` も当分は受け、同じに動くが、`--limit` に替わったことを stderr に出す。`--runs` は、`--limit` を入れた版の次の minor の版で外す。手順書や script の `--runs` は、それまでに `--limit` に替える。
+- repo ごとの一覧が続けて取れなかった数と訳（API の `failures`・`error`）を、送った要求の記録（表 `api_calls`）から数えるようにした。一覧の回の最後に送った要求の行に、repo と取れた・取れないと訳の印を付け、最後に取れた回より後の取れない回を数える。表 `repos` の列 `list_failures`・`list_error` を消し、表 `api_calls` に列 `repo`・`listing`・`error` を足した（移行 `0005_list_calls`）。数は 0 から数え直す（前の版の値は引き継がない）。API と CLI に出る形は変わらない。一覧の要求を送らずに終わった回は数えず、log（warn）に出す。
+- `actions-stopwatch probe` の `--runs <数>` を `--limit <数>`（短い名 `-L`）に替えた。`runs` の `--limit` と同じ名にした。前の名 `--runs` も当分は受け、同じに動くが、`--limit` に替わったことを stderr に出す。`--runs` は、`--limit` を入れたこの版の次の minor の版（0.4.0）で外す。手順書や script の `--runs` は、それまでに `--limit` に替える。
 - `actions-stopwatch runs` の `--limit` にも、短い名 `-L` を足した（`gh run list` に揃えた）。
-- この 2 つでは、API と DB の移行は変わらない。
 
 ## 0.2.0
 
