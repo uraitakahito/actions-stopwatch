@@ -116,7 +116,7 @@ for ref in "${refs[@]}"; do
   done
   if [ "$src" != "$ref" ]; then
     echo "--build-context=$ref=docker-image://$src" >>"$contexts"
-    echo "取った: $ref（予備の $src から）"
+    echo "取った: ${ref}（予備の $src から）"
   else
     echo "取った: $ref"
   fi
