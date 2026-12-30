@@ -10,7 +10,7 @@ use crate::{Error, Store, maybe_instant, repo_name, seconds};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repo {
     pub name: RepoName,
-    /// 測り始めた時。`None` は、run を残しただけで測っていない repo。
+    /// 残す run の始まりの境（足した時。初めの一覧が済むと、その 1 日前に戻す）。`None` は、run を残しただけで測っていない repo。
     pub recorded_since: Option<OffsetDateTime>,
 }
 

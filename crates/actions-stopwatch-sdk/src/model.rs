@@ -208,7 +208,7 @@ pub struct Repo {
     /// </name>
     /// </owner>
     pub name: ::std::string::String,
-    /// 測り始めた時。これより後の run は、みな残す。測っていない repo（`probe --save` で残しただけ）では無い。
+    /// 残す run の始まりの境。これより後に始まった run は、みな残す。足した時は足した時で、初めの一覧が済むと、その 1 日前に戻す。測っていない repo（`probe --save` で残しただけ）では無い。
     pub recorded_since: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl Repo {
@@ -222,7 +222,7 @@ impl Repo {
         use std::ops::Deref;
         self.name.deref()
     }
-    /// 測り始めた時。これより後の run は、みな残す。測っていない repo（`probe --save` で残しただけ）では無い。
+    /// 残す run の始まりの境。これより後に始まった run は、みな残す。足した時は足した時で、初めの一覧が済むと、その 1 日前に戻す。測っていない repo（`probe --save` で残しただけ）では無い。
     pub fn recorded_since(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.recorded_since.as_ref()
     }
@@ -1358,7 +1358,7 @@ pub mod repo {
             self.name = Some(input);
             self
         }
-        /// 測り始めた時。これより後の run は、みな残す。測っていない repo（`probe --save` で残しただけ）では無い。
+        /// 残す run の始まりの境。これより後に始まった run は、みな残す。足した時は足した時で、初めの一覧が済むと、その 1 日前に戻す。測っていない repo（`probe --save` で残しただけ）では無い。
         pub fn recorded_since(
             mut self,
             input: ::std::option::Option<::aws_smithy_types::DateTime>,
