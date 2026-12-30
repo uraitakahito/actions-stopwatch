@@ -26,6 +26,7 @@ use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
 use tokio::time::{Instant, sleep};
 
+pub use calls::CallId;
 pub use collector::{Numbered, Standing};
 pub use listing::{DueList, Listing, Seen};
 pub use queue::{Failure, Fetch, Kind};

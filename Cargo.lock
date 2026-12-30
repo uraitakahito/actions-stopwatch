@@ -30,6 +30,7 @@ dependencies = [
  "actions_stopwatch_github",
  "actions_stopwatch_store",
  "serde_json",
+ "sqlx",
  "tempfile",
  "time",
  "tokio",

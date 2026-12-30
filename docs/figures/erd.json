@@ -45,14 +45,6 @@
         {
           "name": "next_list_at",
           "type": "integer"
-        },
-        {
-          "name": "list_failures",
-          "type": "integer"
-        },
-        {
-          "name": "list_error",
-          "type": "text"
         }
       ]
     },
@@ -342,6 +334,20 @@
         {
           "name": "at",
           "type": "integer"
+        },
+        {
+          "name": "repo",
+          "type": "integer",
+          "key": "fk",
+          "references": "repos.id"
+        },
+        {
+          "name": "listing",
+          "type": "text"
+        },
+        {
+          "name": "error",
+          "type": "text"
         }
       ]
     },
@@ -489,6 +495,16 @@
       "identifying": false,
       "variant": "dashed",
       "toOptional": true
+    },
+    {
+      "id": "c_r",
+      "from": "api_calls",
+      "to": "repos",
+      "label": "repo = id",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "toOptional": true
     }
   ],
   "cards": [
@@ -521,7 +537,7 @@
       "dot": "violet",
       "title": "実線と点線の結び",
       "items": [
-        "実線は外部キー。親の行を消すと、子の行も消える（on delete cascade）。repos の 1 行を消すと、その repo の試み・job・step・後で聞く物がみな消える。",
+        "実線は外部キー。親の行を消すと、子の行も消える（on delete cascade）。repos の 1 行を消すと、その repo の試み・job・step・後で聞く物がみな消える。api_calls の repo だけは、行を残して空にする（on delete set null。送った要求を窓の数えから落とさないため）。",
         "点線は、値で結ぶ所。外部キーは無く、DB は結びを確かめない。fetch_queue の行は、まだ残していない試みも指す。",
         "fetch_queue の number と job は、kind に要らなければ 0（どの試み・どの job も指さない）。"
       ]
@@ -532,7 +548,7 @@
       "items": [
         "測る単位は run でなく試み。流し直した run は、試みごとに attempts の 1 行になる。",
         "PK は主キー、UK は一意。組で主キーか一意の物（jobs の run_id・attempt・id など）は、組の列のどれにも付けた。",
-        "ほかの表と結ばない表が 4 つある。api_calls と api_hold は GitHub に聞く間を置くため、collector_events と collector_heartbeat は収集の状態を見せるため。",
+        "ほかの表と結ばない表が 3 つある。api_hold は GitHub に聞く間を置くため、collector_events と collector_heartbeat は収集の状態を見せるため。api_calls は、一覧の印の付いた行だけが repos と結ぶ。",
         "api_hold と collector_heartbeat は、多くても 1 行。"
       ]
     }

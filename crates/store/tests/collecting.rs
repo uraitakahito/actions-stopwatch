@@ -93,7 +93,10 @@ async fn list(store: &Store, seen: &[u64]) {
         .await
         .unwrap()
         .unwrap();
-    store.listed(&due, &on_list(seen), NOW, NOW).await.unwrap();
+    store
+        .listed(&due, &on_list(seen), NOW, NOW, None)
+        .await
+        .unwrap();
 }
 
 fn on_list(runs: &[u64]) -> Seen {
@@ -126,7 +129,7 @@ async fn a_new_repo_is_listed_at_once_and_a_day_back() {
 
     let next = NOW + 2 * MINUTE;
     store
-        .listed(&due, &Seen::default(), NOW, next)
+        .listed(&due, &Seen::default(), NOW, next, None)
         .await
         .unwrap();
     assert_eq!(store.next_list(next - MINUTE).await.unwrap(), None);
@@ -149,14 +152,29 @@ async fn failing_lists_are_asked_less_often() {
     let attempt = finished(1, 1, Conclusion::Success);
     store.record(&hello(), &[attempt], NOW).await.unwrap();
     for (failures, minutes) in [(1, 1), (2, 2), (3, 4)] {
-        store.list_failed(&hello(), "だめ", NOW).await.unwrap();
+        let call = store.admit_call(NOW).await.unwrap().unwrap();
+        assert!(
+            store
+                .list_failed(&hello(), "だめ", NOW, Some(call))
+                .await
+                .unwrap()
+        );
         let due = NOW + minutes * MINUTE;
         assert_eq!(store.next_list(due - Duration::SECOND).await.unwrap(), None);
         assert!(store.next_list(due).await.unwrap().is_some(), "{failures}");
     }
     // 読めない repo の物を、1 件ずつ聞いて確かめない。
     assert_eq!(next(&store, NOW).await, None);
-    list(&store, &[1]).await;
+    let due = store
+        .next_list(NOW + Duration::HOUR)
+        .await
+        .unwrap()
+        .unwrap();
+    let call = store.admit_call(NOW).await.unwrap().unwrap();
+    let marked = store
+        .listed(&due, &on_list(&[1]), NOW, NOW, Some(call))
+        .await;
+    assert!(marked.unwrap());
     assert_eq!(next(&store, NOW).await, Some((Kind::Jobs, 1, 1, 0)));
 }
 
@@ -422,10 +440,10 @@ async fn a_removed_repo_does_not_come_back() {
         .unwrap();
     store.record(&hello(), &[done], NOW).await.unwrap();
     store
-        .listed(&due, &Seen::default(), NOW, NOW)
+        .listed(&due, &Seen::default(), NOW, NOW, None)
         .await
         .unwrap();
-    store.list_failed(&hello(), "404", NOW).await.unwrap();
+    assert!(!store.list_failed(&hello(), "404", NOW, None).await.unwrap());
     assert!(!store.fetch_failed(&fetch, REFUSED, NOW).await.unwrap());
     assert!(store.repos().await.unwrap().is_empty());
     assert!(store.attempts(1).await.unwrap().is_empty());
@@ -433,7 +451,7 @@ async fn a_removed_repo_does_not_come_back() {
     // 足し直した後に、外す前の一覧が取り終わっても、1 日前から残っていることにしない。
     store.add_repo(&hello(), NOW + MINUTE).await.unwrap();
     store
-        .listed(&due, &Seen::default(), NOW, NOW)
+        .listed(&due, &Seen::default(), NOW, NOW, None)
         .await
         .unwrap();
     let due = store.next_list(NOW + MINUTE).await.unwrap().unwrap();
@@ -511,7 +529,7 @@ async fn knows_when_a_run_was_last_seen_and_whether_its_jobs_were_asked() {
     let later = NOW + 2 * MINUTE;
     let due = store.next_list(later).await.unwrap().unwrap();
     store
-        .listed(&due, &on_list(&[1]), later, later)
+        .listed(&due, &on_list(&[1]), later, later, None)
         .await
         .unwrap();
     assert_eq!(seen(&store, 1).await, (later, false));
@@ -550,7 +568,10 @@ async fn only_what_the_list_tells_about_is_seen() {
         runs: vec![1],
         unreadable: vec![2],
     };
-    store.listed(&due, &on_list, later, later).await.unwrap();
+    store
+        .listed(&due, &on_list, later, later, None)
+        .await
+        .unwrap();
     let kept = store.attempts(1).await.unwrap();
     let seen_at: Vec<_> = kept.iter().map(|k| (k.attempt.number, k.seen_at)).collect();
     assert_eq!(seen_at, [(1, NOW), (2, later)]);

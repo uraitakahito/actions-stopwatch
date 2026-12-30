@@ -8,6 +8,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
 
+use crate::calls::{CallId, millis};
 use crate::queue::{Kind, enqueue};
 use crate::{CLOCK_SLACK, Error, Store, instant, maybe_instant, repo_name, seconds, write_attempt};
 
@@ -15,6 +16,17 @@ use crate::{CLOCK_SLACK, Error, Store, instant, maybe_instant, repo_name, second
 const PAST: Duration = Duration::days(1);
 /// これより前に動きの止まった試みは、窓に余りがある時に聞く。
 const RECENT: Duration = Duration::hours(1);
+/// 一覧の回の印を、これだけ残す。最後に取れた回と、その後の取れなかった回は、古くても消さない。
+const KEEP_LISTINGS: Duration = Duration::days(7);
+
+/// `from` の後に置く、repo `repo`（repos の id の式）の、最後に取れた一覧の回より後の、取れなかった回の印の行
+/// （api_calls。`c` と呼ぶ）。取れた回が 1 つも無ければ、取れなかった回みな。
+pub(crate) fn failed_since_listed(repo: &str) -> String {
+    format!(
+        "api_calls c where c.repo = {repo} and c.listing = 'failed'
+           and c.id > coalesce((select max(d.id) from api_calls d where d.repo = {repo} and d.listing = 'listed'), 0)"
+    )
+}
 
 /// 一覧に載っていた run の番号。
 #[derive(Clone, Debug, Default)]
@@ -43,18 +55,23 @@ pub struct Listing {
     pub listed_at: Option<OffsetDateTime>,
     /// 次に聞く時刻。まだ 1 度も聞いていなければ `None`。
     pub next_at: Option<OffsetDateTime>,
-    /// 続けて断られた数。
+    /// 続けて取れなかった数。一覧の回の印（api_calls）から数える。
     pub failures: u32,
+    /// 最後に取れなかった訳。取れた後なら `None`。
     pub error: Option<String>,
 }
 
 impl Store {
     /// 測っている repo の一覧の取れ具合を、名の順に。
     pub async fn listings(&self) -> Result<Vec<Listing>, Error> {
-        let rows = sqlx::query(
-            "select name, listed_at, next_list_at, list_failures, list_error from repos
-             where recorded_since is not null order by name",
-        )
+        let failed = failed_since_listed("r.id");
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "select name, listed_at, next_list_at,
+               (select count(*) from {failed}) as list_failures,
+               (select c.error from {failed} order by c.id desc limit 1) as list_error
+             from repos r
+             where recorded_since is not null order by name"
+        )))
         .fetch_all(&self.pool)
         .await?;
         let read = |row: &SqliteRow| {
@@ -114,18 +131,22 @@ impl Store {
         Ok(())
     }
 
-    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は載っていた run。
+    /// `due` の一覧を取り終わった。`started` は聞き始めた時刻、`seen` は載っていた run、`call` は回の最後の要求。
     ///
     /// 聞いている間に repo が外されたか、足し直されていれば、何もしない（足し直された物は、初めから聞く）。
     /// 終わっていないのに一覧に出なかった run は、番号で聞く物に足す（後から来た run に押し出された物）。
+    /// `call` に取れた印を付け、続けて取れなかった数を 0 に戻す。印を付けられなかった（`call` が無い・もう消えた・
+    /// もう印がある）時は `false` を返す（数は戻らない）。
     pub async fn listed(
         &self,
         due: &DueList,
         seen: &Seen,
         started: OffsetDateTime,
         next: OffsetDateTime,
-    ) -> Result<(), Error> {
+        call: Option<CallId>,
+    ) -> Result<bool, Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
+        let mut marked = false;
         let repo: Option<i64> =
             sqlx::query_scalar("select id from repos where name = ?1 and recorded_since = ?2")
                 .bind(due.repo.to_string())
@@ -136,7 +157,7 @@ impl Store {
             sqlx::query(
                 "update repos set
                    recorded_since = iif(listed_at is null, recorded_since - ?2, recorded_since),
-                   listed_at = ?3, next_list_at = ?4, list_failures = 0, list_error = null
+                   listed_at = ?3, next_list_at = ?4
                  where id = ?1",
             )
             .bind(repo)
@@ -145,6 +166,19 @@ impl Store {
             .bind(seconds(next))
             .execute(&mut *tx)
             .await?;
+            marked = mark(&mut tx, repo, call, "listed", None).await?;
+            if let Some(call) = call.filter(|_| marked) {
+                // 窓より古い要求なので、窓の数えは変わらない。
+                sqlx::query(
+                    "delete from api_calls
+                     where repo = ?1 and listing in ('listed', 'failed') and id < ?2 and at <= ?3",
+                )
+                .bind(repo)
+                .bind(call.0)
+                .bind(millis(started - KEEP_LISTINGS))
+                .execute(&mut *tx)
+                .await?;
+            }
             let unfinished: Vec<i64> = sqlx::query_scalar(
                 "select run_id from attempts a
                  where repo = ?1 and ended_at is null
@@ -171,35 +205,39 @@ impl Store {
             }
         }
         tx.commit().await?;
-        Ok(())
+        Ok(marked)
     }
 
-    /// 一覧が取れなかった。次に聞く時刻を、続くほど遠くする。
+    /// 一覧が取れなかった。`call` は、その回で送った一覧の要求。次に聞く時刻を、続くほど遠くする。
+    ///
+    /// `call` に取れなかった印を付けて数える。印を付けられなかった（一覧の要求を送らなかった・もう消えた・
+    /// もう印がある）時は数えずに `false` を返す（次に聞く時刻は、今の数で決める）。
     pub async fn list_failed(
         &self,
         repo: &RepoName,
         error: &str,
         now: OffsetDateTime,
-    ) -> Result<(), Error> {
+        call: Option<CallId>,
+    ) -> Result<bool, Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
-        let failures: Option<u32> =
-            sqlx::query_scalar("select list_failures from repos where name = ?1")
-                .bind(repo.to_string())
-                .fetch_optional(&mut *tx)
-                .await?;
-        if let Some(failures) = failures {
-            sqlx::query(
-                "update repos set list_failures = ?2, list_error = ?3, next_list_at = ?4 where name = ?1",
-            )
-            .bind(repo.to_string())
-            .bind(failures.saturating_add(1))
-            .bind(error)
-            .bind(seconds(now + backoff(failures)))
-            .execute(&mut *tx)
+        let mut marked = false;
+        if let Some(id) = find(&mut tx, repo).await? {
+            let failures: u32 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "select count(*) from {}",
+                failed_since_listed("?1")
+            )))
+            .bind(id)
+            .fetch_one(&mut *tx)
             .await?;
+            marked = mark(&mut tx, id, call, "failed", Some(error)).await?;
+            sqlx::query("update repos set next_list_at = ?2 where id = ?1")
+                .bind(id)
+                .bind(seconds(now + backoff(failures)))
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
-        Ok(())
+        Ok(marked)
     }
 
     /// GitHub で名の変わった repo の記録を、新しい名に移す。新しい名でも測っていれば、1 つに合わせる。
@@ -277,6 +315,30 @@ pub(crate) async fn record_attempt(
         enqueue(db, repo, Kind::Jobs, (run, attempt.number, 0), later, now).await?;
     }
     Ok(())
+}
+
+/// 一覧の回の最後の要求 `call` に、repo `repo` の印を付ける。印の無い行だけに付け、付けたかを返す。
+async fn mark(
+    db: &mut SqliteConnection,
+    repo: i64,
+    call: Option<CallId>,
+    listing: &str,
+    error: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let Some(call) = call else {
+        return Ok(false);
+    };
+    let done = sqlx::query(
+        "update api_calls set repo = ?2, listing = ?3, error = ?4
+         where id = ?1 and repo is null and listing is null",
+    )
+    .bind(call.0)
+    .bind(repo)
+    .bind(listing)
+    .bind(error)
+    .execute(db)
+    .await?;
+    Ok(done.rows_affected() == 1)
 }
 
 async fn find(db: &mut SqliteConnection, repo: &RepoName) -> Result<Option<i64>, sqlx::Error> {
