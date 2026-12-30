@@ -37,7 +37,7 @@ mapfile -t layers < <(jq -r '.[0].Layers[]' "$work/save/manifest.json")
 [ "${#layers[@]}" -eq "$WANT_LAYERS" ] || ng "layer が ${#layers[@]} 枚（決まりは $WANT_LAYERS 枚）"
 for layer in "${layers[@]}"; do tar -xf "$work/save/$layer" -C "$work/rootfs"; done
 (cd "$work/rootfs" && find . -mindepth 1 -printf '%y %p\n' | LC_ALL=C sort -k2) >"$work/contents.txt"
-say "### image の中身（$image）"
+say "### image の中身（${image}）"
 say '```'
 say "$(cat "$work/contents.txt")"
 say '```'
@@ -59,7 +59,7 @@ say '```'
 check() {
   local name=$1 want=$2 got
   got=$(jq -c "$3" <<<"$config")
-  [ "$got" = "$want" ] || ng "$name: $got（決まりは $want）"
+  [ "$got" = "$want" ] || ng "$name: ${got}（決まりは ${want}）"
 }
 check 環境変数 "$WANT_ENV" '[.Env[]? | select(startswith("PATH=") | not)] | sort'
 check PATH '[]' "[.Env[]? | select(startswith(\"PATH=\")) | select(. != \"$DEFAULT_PATH\")]"
