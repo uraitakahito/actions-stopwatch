@@ -7,7 +7,7 @@ actions-stopwatch の DB は SQLite の表 9 個で、**測った run**・**GitH
 - 終わった試みは、終わっていない頃の答えや job の無い答えでは書き替えない。
 - 時刻は UNIX 秒の整数。`api_calls` と `api_hold` だけがミリ秒。
 
-@answer scope="crates/store/migrations の 0001 から 0004 と、DB を読み書きする crates/store から読んだ"
+@answer scope="crates/store/migrations の 0001 から 0005 と、DB を読み書きする crates/store から読んだ"
 @meta locale=ja
 @source m-repos title="repos の表" path=crates/store/migrations/0001_init.sql lines=3:9
 @source m-listing title="repos に足した一覧の列" path=crates/store/migrations/0003_fetch.sql lines=3:8
@@ -18,6 +18,7 @@ actions-stopwatch の DB は SQLite の表 9 個で、**測った run**・**GitH
 @source m-steps title="steps の表" path=crates/store/migrations/0001_init.sql lines=50:62
 @source m-queue title="fetch_queue の表" path=crates/store/migrations/0003_fetch.sql lines=13:33
 @source m-calls title="api_calls の表" path=crates/store/migrations/0002_api_calls.sql lines=3:8
+@source m-list-calls title="api_calls に足した一覧の印の列" path=crates/store/migrations/0005_list_calls.sql lines=3:13
 @source m-hold title="api_hold の表" path=crates/store/migrations/0002_api_calls.sql lines=10:17
 @source m-events title="collector_events の表" path=crates/store/migrations/0004_collector.sql lines=3:13
 @source m-heartbeat title="collector_heartbeat の表" path=crates/store/migrations/0004_collector.sql lines=15:19
@@ -49,7 +50,7 @@ server と収集の 2 つの process が、同じ DB の file を開く。表は
 
 ## repos: 測る repo {#repos}
 
-repo 1 つが 1 行。測る repo に足した時か、[probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) で初めて残した時に行ができる。行を消すと、その repo の試み・job・step・後で聞く物もみな消える。[](source:m-repos)[](source:m-listing)[](source:repos-rs)
+repo 1 つが 1 行。測る repo に足した時か、[probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) で初めて残した時に行ができる。行を消すと、その repo の試み・job・step・後で聞く物もみな消える（`api_calls` の一覧の印は、行を残して repo を空にする）。[](source:m-repos)[](source:m-listing)[](source:repos-rs)
 
 | 列 | 型 | 意味 |
 | --- | --- | --- |
@@ -58,8 +59,8 @@ repo 1 つが 1 行。測る repo に足した時か、[probe --save](https://ur
 | `recorded_since` | `integer`・空も可 | これより後の run は、みな残っている。空なら、run を残しただけで測っていない repo |
 | `listed_at` | `integer`・空も可 | 最後に取り終わった run の一覧の、聞き始めの時刻 |
 | `next_list_at` | `integer`・空も可 | 次に一覧を聞く時刻。空なら、すぐ聞く |
-| `list_failures` | `integer` | 一覧が続けて取れなかった数。取れたら 0 に戻る |
-| `list_error` | `text`・空も可 | 一覧が取れなかった訳 |
+
+一覧が続けて取れなかった数と、その訳は、この表に持たない。`api_calls` の一覧の印から数える（[api_calls](#api-calls)）。
 
 `recorded_since` は足した時刻から始まり、初めの一覧を取り終わると 1 日前に戻る（1 日前の run から集めるため）。GitHub で repo の名が変わると `name` を書き替える。新しい名の行がもう在れば、2 つの行を 1 つに合わせる。[](source:listing-rs)
 
@@ -191,14 +192,19 @@ job を受け取るたびに、その job の step をみな入れ替える。�
 
 ## api_calls: 送った要求 {#api-calls}
 
-収集が GitHub に要求を送る前に 1 行を足す。10 秒・1 分・10 分・1 時間の 4 つの窓で送った数を数え、次に送ってよいかを決める。いちばん長い窓（1 時間）より古い行は、次に送る時に消す。[](source:m-calls)[](source:calls-rs)
+収集が GitHub に要求を送る前に 1 行を足す。10 秒・1 分・10 分・1 時間の 4 つの窓で送った数を数え、次に送ってよいかを決める。窓の数えには、いちばん長い窓（1 時間）の中の行だけを使う。[](source:m-calls)[](source:calls-rs)
+
+一覧の回の終わりになった要求（取り終えた最後のページか、取れなかった要求）には、repo と、取れたか・取れなかったかの印を付ける。一覧が続けて取れなかった数は、その repo の最後の「取れた」印より後の「取れなかった」印の数で、訳はいちばん新しい「取れなかった」印の訳。一覧の要求を送らずに落ちた回（token を取れなかった など）は、印を付ける行が無いので数えない。[](source:m-list-calls)[](source:listing-rs)
 
 | 列 | 型 | 意味 |
 | --- | --- | --- |
-| `id` | `integer` | 行の番号（主キー） |
+| `id` | `integer` | 行の番号（主キー）。送った順 |
 | `at` | `integer` | 送った時刻（ミリ秒） |
+| `repo` | `integer`・空も可 | 一覧の印の repo（`repos.id`）。印の無い行と、repo を外した後は空 |
+| `listing` | `text`・空も可 | 一覧の印。`listed`（その回で一覧を取り終えた）・`failed`（その回で一覧が取れなかった）。`repo` が空の行は、印が無いと見る |
+| `error` | `text`・空も可 | `failed` の訳 |
 
-送る前に残すので、送った直後に process が落ちても、数は少なくならない。`probe` はこの窓を通さない。
+印の無い行は、いちばん長い窓（1 時間）より古くなったら、次に送る時に消す。印の行は、取れた回も取れなかった回も残し、一覧が取れた時に、その repo のそれより前で 7 日より古い印の行だけを消す（最後に取れた回と、その後の取れなかった回は、古くても残る）。repo を外すと、印の行の `repo` が空になり、印の無い行と同じく消える。送る前に残すので、送った直後に process が落ちても、数は少なくならない。`probe` はこの窓を通さない。
 
 ## api_hold: GitHub の答えで決まった待ち {#api-hold}
 

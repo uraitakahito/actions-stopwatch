@@ -130,11 +130,11 @@ async fn status_tells_how_the_collector_is_doing() {
         window: Some(Duration::minutes(10)),
     };
     server.store.collector_held(pause, now).await.unwrap();
-    server
+    let call = server.store.admit_call(now).await.unwrap().unwrap();
+    let counted = server
         .store
-        .list_failed(&repo, "だめ\u{1b}", now)
-        .await
-        .unwrap();
+        .list_failed(&repo, "だめ\u{1b}", now, Some(call));
+    assert!(counted.await.unwrap());
     let waiting = server.run(&["status"]).await.shown;
     assert!(
         waiting.starts_with("収集は待っている（10 分に送る回数を使い切った）  ")

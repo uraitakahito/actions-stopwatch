@@ -11,7 +11,7 @@ use sqlx::{Row, SqliteConnection};
 use time::{Duration, OffsetDateTime};
 
 use crate::calls::spare;
-use crate::listing::record_attempt;
+use crate::listing::{failed_since_listed, record_attempt};
 use crate::{CLOCK_SLACK, Error, Store, attempt, repo_name, seconds, write_attempt};
 
 /// 終わっていない物を、次に聞くまでの間。長く動いている物ほど、間を空ける。
@@ -77,17 +77,19 @@ pub struct Failure<'a> {
 }
 
 impl Store {
-    /// 次に聞く物。新しい run から先に、急がない物は窓に余りがある時だけ。一覧の取れない repo の物は出さない。
+    /// 次に聞く物。新しい run から先に、急がない物は窓に余りがある時だけ。一覧の取れない repo（最後に取れた回より後に、取れなかった回がある）の物は出さない。
     pub async fn next_fetch(&self, now: OffsetDateTime) -> Result<Option<Fetch>, Error> {
         let mut tx = self.pool.begin().await?;
         let spare = spare(&mut tx, &self.windows, now).await?;
-        let row = sqlx::query(
+        let failed = failed_since_listed("r.id");
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "select q.id, r.name, q.kind, q.run_id, q.number, q.job
              from fetch_queue q join repos r on r.id = q.repo
              where q.state in ('queued', 'retrying') and (q.due_at <= ?1 or q.due_at > ?2)
-               and r.recorded_since is not null and r.list_failures = 0 and (q.later = 0 or ?3)
-             order by q.later, q.kind = 'annotations', q.run_id desc, q.number desc limit 1",
-        )
+               and r.recorded_since is not null and (q.later = 0 or ?3)
+               and not exists(select 1 from {failed})
+             order by q.later, q.kind = 'annotations', q.run_id desc, q.number desc limit 1"
+        )))
         .bind(seconds(now))
         .bind(seconds(now + CLOCK_SLACK))
         .bind(spare)

@@ -19,7 +19,7 @@ use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Job};
 use actions_stopwatch_github::api::{Run, Unreadable};
 use actions_stopwatch_github::client::{Answer, Client, Clock, Error, PER_PAGE};
-use actions_stopwatch_store::{self as store, DueList, Failure, Fetch, Kind, Seen, Store};
+use actions_stopwatch_store::{self as store, CallId, DueList, Failure, Fetch, Kind, Seen, Store};
 use time::{Duration, OffsetDateTime};
 
 /// 一覧に出るのが遅れた run を落とさないよう、前に聞き始めた時より、これだけ前まで見る。
@@ -83,6 +83,9 @@ pub struct Collector {
     client: Option<Client>,
     known: HashMap<RepoName, Known>,
     walk: Option<Walk>,
+    /// 今の一覧の試み（1 ページ）で送った一覧の要求。送らずに落ちた試みでは `None`。試みごとに入れ直し、
+    /// 待ちを越えて持ち越さない。
+    list_call: Option<CallId>,
     reading: Option<Reading>,
     /// 物ごとの、続けて届かなかった数。ほかの物が取れても 0 に戻さない。
     stuck: HashMap<Target, u32>,
@@ -118,6 +121,7 @@ impl Collector {
             client: None,
             known: HashMap::new(),
             walk: None,
+            list_call: None,
             reading: None,
             stuck: HashMap::new(),
             failures: 0,
@@ -240,10 +244,15 @@ impl Collector {
             1 => walk.first.etag.take(),
             _ => None,
         };
-        let answer = match self.client().await {
-            Ok(client) => client.runs(&repo, walk.page, etag.as_deref()).await,
-            Err(e) => Err(e),
+        let (answer, call) = match self.client().await {
+            Ok(client) => {
+                client.take_call();
+                let answer = client.runs(&repo, walk.page, etag.as_deref()).await;
+                (answer, client.take_call())
+            }
+            Err(e) => (Err(e), None),
         };
+        self.list_call = call;
         let (page, new_etag) = match answer {
             Ok(Answer::New { value, etag }) => (value, etag),
             Ok(Answer::Unchanged) => {
@@ -305,13 +314,21 @@ impl Collector {
         Ok(())
     }
 
-    /// 一覧を終わりまで見た。
+    /// 一覧を終わりまで見た。取れた印は、今の試みの要求に付ける。
     async fn listed(&mut self, walk: Walk) -> Result<(), Error> {
         let next = (self.clock)() + self.config.interval;
-        self.store
-            .listed(&walk.due, &walk.seen, walk.started, next)
+        let call = self.list_call.take();
+        let marked = self
+            .store
+            .listed(&walk.due, &walk.seen, walk.started, next, call)
             .await
             .map_err(Error::Store)?;
+        if !marked {
+            tracing::warn!(
+                "{} の一覧は取れたが、取れた印を付ける要求の記録が無い（続けて取れなかった数は戻らない）",
+                walk.due.repo
+            );
+        }
         let known = self.known.entry(walk.due.repo).or_default();
         known.first = walk.first;
         if walk.review {
@@ -487,7 +504,14 @@ impl Collector {
             Target::List(repo) => {
                 tracing::warn!("{repo} の一覧が取れない: {error}");
                 self.walk = None;
-                self.store.list_failed(&repo, &error, now).await
+                let call = self.list_call.take();
+                let counted = self.store.list_failed(&repo, &error, now, call).await?;
+                if !counted {
+                    tracing::warn!(
+                        "{repo} の一覧の要求を送っていないので、取れなかった数に入れない"
+                    );
+                }
+                Ok(())
             }
             Target::Fetch(fetch) => {
                 self.reading = None;

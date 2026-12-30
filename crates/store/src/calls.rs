@@ -1,4 +1,7 @@
 //! GitHub に送った要求の記録と、次に送ってよい時。
+//!
+//! 一覧の回の終わりになった要求の行には、[`listing`](crate::listing) が repo と取れたかの印を付ける。
+//! 印の無い行は窓の数えにだけ使い、いちばん長い窓より古くなったら消す。印の行は、一覧が続けて取れなかった数を数えるために残す。
 
 use actions_stopwatch_core::pace::{
     Hold, Limit, MAX_HOLD, Reply, Wait, Window, has_spare, reply_hold, window_wait,
@@ -8,12 +11,16 @@ use time::{Duration, OffsetDateTime};
 
 use crate::{Error, Store};
 
+/// 送った要求の行。一覧の回の終わりに、この行へ印を付ける。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CallId(pub(crate) i64);
+
 impl Store {
-    /// 今送ってよければ、送ったと残す。だめなら、残さずに待ちを返す。
+    /// 今送ってよければ、送ったと残し、残した行を返す。だめなら、残さずに待ちを返す。
     ///
     /// 送る前に残すので、送った直後に落ちても数は少なくならない。見るのと残すのは 1 つの鍵の中なので、
-    /// 2 つの process が同時に聞いても越えない。
-    pub async fn admit_call(&self, now: OffsetDateTime) -> Result<Result<(), Wait>, Error> {
+    /// 2 つの process が同時に聞いても越えない。窓より古い行は、印の無い物だけを消す。
+    pub async fn admit_call(&self, now: OffsetDateTime) -> Result<Result<CallId, Wait>, Error> {
         let mut tx = self.pool.begin_with("begin immediate").await?;
         pull_back_to(&mut tx, now).await?;
         if let Some((hold, _)) = kept_hold(&mut tx).await?
@@ -28,21 +35,21 @@ impl Store {
             .map(|w| w.length)
             .max()
             .unwrap_or_default();
-        sqlx::query("delete from api_calls where at <= ?1")
+        sqlx::query("delete from api_calls where at <= ?1 and repo is null")
             .bind(millis(now - longest))
             .execute(&mut *tx)
             .await?;
-        let sent = sent(&mut tx).await?;
+        let sent = sent(&mut tx, &self.windows, now).await?;
         if let Some(wait) = window_wait(&self.windows, &sent, now) {
             tx.commit().await?;
             return Ok(Err(wait));
         }
-        sqlx::query("insert into api_calls(at) values (?1)")
+        let id = sqlx::query_scalar("insert into api_calls(at) values (?1) returning id")
             .bind(millis(now))
-            .execute(&mut *tx)
+            .fetch_one(&mut *tx)
             .await?;
         tx.commit().await?;
-        Ok(Ok(()))
+        Ok(Ok(CallId(id)))
     }
 
     /// GitHub の答えを受け取る。次に送るまで待つなら、残して返す。
@@ -88,9 +95,15 @@ impl Store {
     }
 }
 
-/// 送った時刻を、古い順に。
-async fn sent(db: &mut SqliteConnection) -> Result<Vec<OffsetDateTime>, sqlx::Error> {
-    sqlx::query_scalar("select at from api_calls order by at")
+/// いちばん長い窓の中で送った時刻を、古い順に。一覧の数えのために残した、窓より古い行は読まない。
+async fn sent(
+    db: &mut SqliteConnection,
+    windows: &[Window],
+    now: OffsetDateTime,
+) -> Result<Vec<OffsetDateTime>, sqlx::Error> {
+    let longest = windows.iter().map(|w| w.length).max().unwrap_or_default();
+    sqlx::query_scalar("select at from api_calls where at > ?1 order by at")
+        .bind(millis(now - longest))
         .fetch_all(db)
         .await?
         .into_iter()
@@ -104,7 +117,7 @@ pub(crate) async fn spare(
     windows: &[Window],
     now: OffsetDateTime,
 ) -> Result<bool, sqlx::Error> {
-    Ok(has_spare(windows, &sent(db).await?, now))
+    Ok(has_spare(windows, &sent(db, windows, now).await?, now))
 }
 
 /// 時計が戻されると、残した時刻が今より先になる。そのままでは、戻った分が過ぎるまで送れないので、今に寄せる。
@@ -156,7 +169,7 @@ fn limit_from_word(word: &str) -> Limit {
 }
 
 /// 10 秒の窓を数えるので、秒より細かく残す。
-fn millis(at: OffsetDateTime) -> i64 {
+pub(crate) fn millis(at: OffsetDateTime) -> i64 {
     at.unix_timestamp() * 1000 + i64::from(at.millisecond())
 }
 

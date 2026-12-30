@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use actions_stopwatch_core::pace::{Reply, Wait};
 use actions_stopwatch_core::repo::RepoName;
-use actions_stopwatch_store::{self as store, Store};
+use actions_stopwatch_store::{self as store, CallId, Store};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::HeaderValue;
@@ -203,6 +203,8 @@ pub struct Client {
     auth: Auth,
     clock: Clock,
     pace: Option<Store>,
+    /// 最後に送った読む要求（[`Client::take_call`]）。token を取る要求は入れない。
+    last_call: Option<CallId>,
 }
 
 impl Default for Client {
@@ -232,6 +234,7 @@ impl Client {
             auth: Auth::Anonymous,
             clock: Arc::new(OffsetDateTime::now_utc),
             pace: None,
+            last_call: None,
         }
     }
 
@@ -242,6 +245,14 @@ impl Client {
             clock,
             ..self
         }
+    }
+
+    /// 前に呼んだ時より後に送った、最後の読む要求（`store` に残した行）を取り出す。送っていなければ `None`。
+    ///
+    /// 読む要求の前に取り直した token の要求は入らない（一覧の回の印は、一覧の要求に付けるため）。
+    /// 移った先をたどったなら、最後に送った物。`paced` でなければ、いつも `None`。
+    pub fn take_call(&mut self) -> Option<CallId> {
+        self.last_call.take()
     }
 
     pub fn authenticated(self, auth: Auth) -> Self {
@@ -444,7 +455,10 @@ impl Client {
         path: &str,
         etag: Option<&str>,
     ) -> Result<Answer<T>, Error> {
-        let bearer = self.bearer().await?;
+        let bearer = self.bearer().await;
+        // token を取る要求は、読む要求ではない。取れずに落ちた時も残さない。
+        self.last_call = None;
+        let bearer = bearer?;
         let mut target = path.to_owned();
         let mut moves = 0;
         loop {
@@ -599,7 +613,7 @@ impl Client {
                 .admit_call((self.clock)())
                 .await
                 .map_err(Error::Store)?;
-            admitted.map_err(Error::Waiting)?;
+            self.last_call = Some(admitted.map_err(Error::Waiting)?);
         }
         let deadline = tokio::time::Instant::now() + TIMEOUT;
         let (parts, body) = tokio::time::timeout_at(deadline, self.http.request(request))

@@ -363,3 +363,27 @@ async fn installed_repos_are_read_to_the_last_page() {
     assert_eq!(repos, ["octo/one", "octo/two"]);
     assert!(heard(&fake)[3].0.ends_with("&page=2"));
 }
+
+#[tokio::test]
+async fn only_the_reading_call_is_taken_and_not_the_token_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start().await;
+    let (_, mut client) = paced(&fake, &dir).await;
+    // token を取りに行って断られた。読む要求は送っていない。
+    fake.will(Reply::new(200, r#"[{"id":5}]"#));
+    fake.will(Reply::new(503, "{}"));
+    ask(&mut client).await.unwrap_err();
+    assert_eq!(heard(&fake).len(), 2);
+    assert_eq!(client.take_call(), None);
+    // token は取れ（入っている所の番号は覚えている）、読む要求が断られた。
+    fake.will(token("first", "2026-12-17T01:00:00Z"));
+    fake.will(Reply::new(503, "{}"));
+    ask(&mut client).await.unwrap_err();
+    assert_eq!(heard(&fake).len(), 4);
+    assert!(client.take_call().is_some());
+    assert_eq!(client.take_call(), None);
+    // token を持っていれば、読む要求だけ。
+    fake.will(Reply::new(200, NO_RUNS));
+    ask(&mut client).await.unwrap();
+    assert!(client.take_call().is_some());
+}
