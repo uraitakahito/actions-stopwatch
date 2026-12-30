@@ -215,7 +215,7 @@ structure Repo {
     @required
     name: RepoName
 
-    /// 測り始めた時。これより後の run は、みな残す。測っていない repo（`probe --save` で残しただけ）では無い。
+    /// 残す run の始まりの境。これより後に始まった run は、みな残す。足した時は足した時で、初めの一覧が済むと、その 1 日前に戻す。測っていない repo（`probe --save` で残しただけ）では無い。
     recordedSince: DateTime
 }
 
