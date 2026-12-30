@@ -9,6 +9,9 @@ fn main() -> ExitCode {
     // 手元の時差は、糸が 1 本の内（runtime を作る前）に読む（time の local-offset は、糸がいくつもあると読めない）。
     let offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
     let cli = Cli::parse();
+    for warning in cli.warnings() {
+        eprintln!("actions-stopwatch: {warning}");
+    }
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

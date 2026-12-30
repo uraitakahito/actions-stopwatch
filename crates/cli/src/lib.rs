@@ -32,8 +32,11 @@ enum Command {
         /// 測る repo（owner/name）
         repo: RepoName,
         /// 新しい方から何本の run を測るか。認証なしで GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
-        #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=50))]
-        runs: u8,
+        #[arg(short = 'L', long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=50))]
+        limit: u8,
+        /// `--limit` の前の名。当分は受け、替わったことを伝える（help には出さない）
+        #[arg(long, hide = true, conflicts_with = "limit", value_parser = clap::value_parser!(u8).range(1..=50))]
+        runs: Option<u8>,
         /// step ごとの時間も出す
         #[arg(long)]
         steps: bool,
@@ -63,7 +66,7 @@ enum Command {
         #[arg(long)]
         repo: Option<RepoName>,
         /// 新しい方から何本まで（流し直した run は、試みごとに 1 本）
-        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=1000))]
+        #[arg(short = 'L', long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=1000))]
         limit: u16,
     },
     /// 収集が動いているか・待っているか・止まっているかと、repo ごとの一覧の取れ具合を出す（API の server に聞く）
@@ -159,6 +162,18 @@ struct ProbeAppArgs {
     app_key_file: Option<PathBuf>,
 }
 
+const RUNS_RENAMED: &str = "--runs は --limit に替わった（このまま動くが、--runs は後の版で外す。これからは --limit を使う）";
+
+impl Cli {
+    /// 前の名の旗を使った時の知らせ（命令は、そのまま動く）。
+    pub fn warnings(&self) -> Vec<&'static str> {
+        match self.command {
+            Command::Probe { runs: Some(_), .. } => vec![RUNS_RENAMED],
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// 命令の終わり方。途中で止まっても、そこまでに分かった分を出す。
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -204,11 +219,13 @@ pub async fn run_with(
         .into(),
         Command::Probe {
             repo,
+            limit,
             runs,
             steps,
             save,
             app,
         } => {
+            let limit = runs.unwrap_or(limit);
             let named = app.app;
             if named {
                 match probe_app(&app).await {
@@ -246,7 +263,7 @@ pub async fn run_with(
             let mut measured = Vec::new();
             let stopped = match client.check_owner(&repo).await {
                 Ok(()) => {
-                    probe::measure(&mut client, &repo, runs, store.as_ref(), &mut measured).await
+                    probe::measure(&mut client, &repo, limit, store.as_ref(), &mut measured).await
                 }
                 Err(e) => Err(Stopped::GitHub(e)),
             };
@@ -355,6 +372,49 @@ mod tests {
         assert_eq!(fake.paths(), asked);
         let kept = Store::open(&db).await.unwrap().attempts(9).await.unwrap();
         assert_eq!(kept.len(), 1);
+    }
+
+    /// probe を打ち、GitHub に一覧を何本で頼んだかと、知らせを返す。
+    async fn probe_limit(flags: &[&str]) -> (Vec<String>, Vec<&'static str>) {
+        let fake = Fake::start().await;
+        fake.will(Reply::new(200, r#"{"workflow_runs":[]}"#));
+        let args = ["actions-stopwatch", "probe", "octo/hello"];
+        let cli = Cli::parse_from(args.iter().chain(flags));
+        let warnings = cli.warnings();
+        let now = datetime!(2026-12-17 00:02 UTC);
+        let out = run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await;
+        assert_eq!(out.error, None);
+        (fake.paths(), warnings)
+    }
+
+    #[tokio::test]
+    async fn probe_takes_limit_and_the_old_runs_with_a_warning() {
+        let asked = |n: u8| vec![format!("/repos/octo/hello/actions/runs?per_page={n}")];
+        assert_eq!(probe_limit(&[]).await, (asked(5), vec![]));
+        assert_eq!(probe_limit(&["--limit", "2"]).await, (asked(2), vec![]));
+        assert_eq!(probe_limit(&["-L", "3"]).await, (asked(3), vec![]));
+        let (paths, warnings) = probe_limit(&["--runs", "4"]).await;
+        assert_eq!(paths, asked(4));
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("--limit に替わった"), "{warnings:?}");
+    }
+
+    #[test]
+    fn the_old_runs_is_checked_like_limit_and_not_with_it() {
+        let probe = |flags: &[&str]| {
+            let args = ["actions-stopwatch", "probe", "octo/hello"];
+            Cli::try_parse_from(args.iter().chain(flags)).map(|_| ())
+        };
+        assert!(probe(&["--runs", "51"]).is_err());
+        assert!(probe(&["--limit", "51"]).is_err());
+        let both = probe(&["--runs", "2", "--limit", "3"]).unwrap_err();
+        assert_eq!(both.kind(), clap::error::ErrorKind::ArgumentConflict);
+        let help = Cli::try_parse_from(["actions-stopwatch", "probe", "--help"]).unwrap_err();
+        let help = help.to_string();
+        assert!(
+            help.contains("-L, --limit") && !help.contains("--runs"),
+            "{help}"
+        );
     }
 
     const PASTED: &str = "-----BEGIN RSA PRIVATE KEY-----\nhimitsu\n";

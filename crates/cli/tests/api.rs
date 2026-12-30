@@ -102,6 +102,7 @@ async fn kept_runs_are_listed_newest_first() {
     let all = server.run(&["runs", "--repo", "octo/hello"]).await;
     assert_eq!(all.shown, format!("{going}{failed}"));
     assert_eq!(server.run(&["runs", "--limit", "1"]).await.shown, going);
+    assert_eq!(server.run(&["runs", "-L", "1"]).await.shown, going);
     let other = server.run(&["runs", "--repo", "octo/other"]).await;
     assert_eq!(other.error.unwrap(), "記録の無い repo: octo/other");
 }
