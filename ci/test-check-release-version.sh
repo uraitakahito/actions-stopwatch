@@ -74,6 +74,28 @@ repo "$work/prefix" "$cargo" '# 変えたこと
 - 前の版。'
 expect "節の名の頭だけが同じ" 1 v0.1.0 "$work/prefix"
 
+repo "$work/leftover" "$cargo" '# 変えたこと
+
+## 次の版（まだ出していない）
+
+- 版に載せ忘れた項。
+
+## 0.1.0
+
+- 初めの版。'
+expect "「次の版」の節が残っている" 1 v0.1.0 "$work/leftover"
+repo "$work/leftover-bare" "$cargo" "$changelog
+
+## 次の版"
+expect "「次の版」の見出しだけが残っている" 1 v0.1.0 "$work/leftover-bare"
+repo "$work/mention" "$cargo" '# 変えたこと
+
+## 0.1.0
+
+- 「## 次の版」の節は、出す時に見出しを替える。
+- 次の版で外す。'
+expect "行の頭でない「次の版」の字は見ない" 0 v0.1.0 "$work/mention"
+
 repo "$work/noversion" '[package]
 name = "actions-stopwatch"' "$changelog"
 expect "Cargo.toml に版が無い" 1 v0.1.0 "$work/noversion"
