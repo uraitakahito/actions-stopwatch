@@ -41,6 +41,8 @@ jobs:
       - run: ci/test-check-docs-version.sh
       - run: ci/test-pull-image.sh
       - run: ci/test-check-image-absent.sh
+      # 本の作りの検査（ci/docs-build.sh。docs.yml が使う）の試験。偽の mdbook で、ERROR・WARN の行と exit を見る。
+      - run: ci/test-docs-build.sh
   model:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest

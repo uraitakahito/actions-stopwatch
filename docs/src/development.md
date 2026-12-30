@@ -3,7 +3,7 @@
 ## 道具
 
 - Rust は `rust-toolchain.toml` のバージョン（rustup が入れる）。
-- 本は mdBook（`mdbook build docs`）。本の図は [Archify](https://github.com/tt-a1i/archify) で描く（下の「[本の図を描き直す](#本の図を描き直す)」）。
+- 本は mdBook（`mdbook build docs`。確かめでは `ci/docs-build.sh` で作り、ERROR・WARN の行が出たら落とす）。本の図は [Archify](https://github.com/tt-a1i/archify) で描く（下の「[本の図を描き直す](#本の図を描き直す)」）。
 - 試験は、App の秘密鍵をその場で作るために `openssl`（3 以上）を使う。鍵の file は repo に置かない。
 - `ci/check-docs-version.sh` は `python3` を使う（標準の部品だけ）。`ci/gen.sh`・`ci/check-image.sh`・`ci/smoke-image.sh` は `jq` を使う。
 
@@ -19,7 +19,8 @@
 | 生成した呼ぶ側の build | `cargo build --locked -p actions_stopwatch_client` | CI |
 | 生成した物が定義と同じか | `ci/gen.sh --check` | CI（job は `model`） |
 | 定義が最新の release から壊れていないか | `ci/gen.sh --diff`（その確かめの試験は `ci/test-gen-diff.sh`） | CI（job は `model`） |
-| 本 | `mdbook build docs` | push の前と CI |
+| 本 | `ci/docs-build.sh`（`mdbook build docs` で作り、ERROR・WARN の行が出たら落とす。mdbook は `\{{#include …}}` の先が無くても exit 0 で終わるため。`SUMMARY.md` の章の file が無い時は、`docs/book.toml` の `create-missing = false` で mdbook が落ちる） | push の前と CI（job は `docs`） |
+| 本の作りの検査の試験 | `ci/test-docs-build.sh`（偽の mdbook で、ERROR・WARN の行と exit を見る）。`--with-mdbook` を付けると、本物の mdbook で、この本の写し（そのまま・include の先が無い・章の file が無い）も作る | 偽の mdbook は CI（job は `test`）。`--with-mdbook` は push の前と CI（job は `docs`） |
 | 本の図 | `ci/docs-figures.sh --check`（`docs/src/figures/` の HTML が、元の `docs/figures/` の file の今の中身から描いた物か） | push の前と CI（job は `docs`） |
 | 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
 | tag と版・CHANGELOG が合うか（「次の版」の節が残っていないかも） | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
