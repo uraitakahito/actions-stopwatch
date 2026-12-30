@@ -36,7 +36,7 @@ server と収集の 2 つの process が、同じ DB の file を開く。表は
 | --- | --- | --- |
 | 収集 | 9 個の表のどれも | GitHub の答えを受けた時と、送る前・状態が変わった時 |
 | server | `repos` | 測る repo を足す時と外す時。外すと、つながる行もみな消える |
-| `probe --save` | `repos`・`attempts`・`jobs`・`steps` | その場で測った run を残す時 |
+| [probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) | `repos`・`attempts`・`jobs`・`steps` | その場で測った run を残す時 |
 
 ## 状態と終わり方の列 {#status}
 
@@ -49,7 +49,7 @@ server と収集の 2 つの process が、同じ DB の file を開く。表は
 
 ## repos: 測る repo {#repos}
 
-repo 1 つが 1 行。測る repo に足した時か、`probe --save` で初めて残した時に行ができる。行を消すと、その repo の試み・job・step・後で聞く物もみな消える。[](source:m-repos)[](source:m-listing)[](source:repos-rs)
+repo 1 つが 1 行。測る repo に足した時か、[probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) で初めて残した時に行ができる。行を消すと、その repo の試み・job・step・後で聞く物もみな消える。[](source:m-repos)[](source:m-listing)[](source:repos-rs)
 
 | 列 | 型 | 意味 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ run を流し直すたびに 1 行を足す。終わっていない試みも入�
 | `cancel_reason` | `text`・空も可 | 取り消された訳。空なら、取り消されていないか、まだ聞いていない |
 
 - `cancel_reason` は、`time_limit`（`timeout-minutes` で切れた）・`other`（人が止めたか、後の run に譲った）・`unclear`（見分けられない）のどれか。
-- 訳を聞くのは、取り消しで終わった試みの、取り消された job だけ。`probe --save` は訳を聞かない。[](source:queue-rs)
+- 訳を聞くのは、取り消しで終わった試みの、取り消された job だけ。[probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) は訳を聞かない。[](source:queue-rs)
 - 流し直した試みには、前の試みから引き継がれた job も並ぶ。数えないのは読む側。
 
 ## steps: job の step {#steps}
