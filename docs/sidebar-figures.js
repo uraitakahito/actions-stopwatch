@@ -4,7 +4,7 @@
 // （載せると mdBook が md として読み、print.html に HTML をまるごと入れる）。docs/book.toml の additional-js。
 (function () {
     var pages = [
-        ["figures/erd.html", "DB の作り"],
+        ["figures/erd.html", "DB の ER 図"],
     ];
     var list = document.querySelector("mdbook-sidebar-scrollbox ol.chapter");
     if (!list) return;
