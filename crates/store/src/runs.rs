@@ -75,15 +75,8 @@ impl Store {
         after: Option<Place>,
         limit: u32,
     ) -> Result<Vec<Kept>, Error> {
-        let mut query = QueryBuilder::new(SELECT);
-        query.push("true");
-        only(&mut query, repo);
-        follow(&mut query, "<", after);
-        query
-            .push(" order by started_at desc, run_id desc, number desc limit ")
-            .push_bind(limit);
         let mut db = self.pool.acquire().await?;
-        Ok(fetch(&mut db, query).await?)
+        Ok(fetch(&mut db, latest_query(repo, after, limit)).await?)
     }
 
     /// 期間（`from` 以後、`to` より前）に重なる試みを、始まりの順に `limit` まで。job も付ける（step は付けない）。
@@ -98,27 +91,69 @@ impl Store {
         limit: u32,
     ) -> Result<Vec<Kept>, Error> {
         let mut tx = self.pool.begin().await?;
-        let mut query = QueryBuilder::new(SELECT);
-        // 最後の or は、長さ 0 の試みのため（終わりが `from` ちょうどでも、始まりが期間の中なら入る）。
-        query
-            .push("started_at < ")
-            .push_bind(seconds_up(to))
-            .push(" and (ended_at is null or ended_at > ")
-            .push_bind(seconds(from))
-            .push(" or started_at >= ")
-            .push_bind(seconds_up(from))
-            .push(")");
-        only(&mut query, repo);
-        follow(&mut query, ">", after);
-        query
-            .push(" order by started_at, run_id, number limit ")
-            .push_bind(limit);
+        let query = overlapping_query(from, to, repo, after, limit);
         let mut attempts = fetch(&mut tx, query).await?;
         for kept in &mut attempts {
             kept.jobs = jobs(&mut tx, &kept.attempt, HashMap::new()).await?;
         }
         Ok(attempts)
     }
+}
+
+/// [`Store::latest`] の問い。index `attempts_started` を後ろから読む。
+fn latest_query(repo: Option<&RepoName>, after: Option<Place>, limit: u32) -> QueryBuilder<Sqlite> {
+    let mut query = QueryBuilder::new(SELECT);
+    query.push("true");
+    only(&mut query, repo);
+    follow(&mut query, "<", after);
+    query
+        .push(" order by started_at desc, run_id desc, number desc limit ")
+        .push_bind(limit);
+    query
+}
+
+/// [`Store::overlapping`] の問い。index `attempts_started` を始まりの順に読む。
+fn overlapping_query(
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    repo: Option<&RepoName>,
+    after: Option<Place>,
+    limit: u32,
+) -> QueryBuilder<Sqlite> {
+    let mut query = QueryBuilder::new(SELECT);
+    // 最後の or は、長さ 0 の試みのため（終わりが `from` ちょうどでも、始まりが期間の中なら入る）。
+    query
+        .push("started_at < ")
+        .push_bind(seconds_up(to))
+        .push(" and (ended_at is null or ended_at > ")
+        .push_bind(seconds(from))
+        .push(" or started_at >= ")
+        .push_bind(seconds_up(from))
+        .push(")");
+    if after.is_none() {
+        // 始まりの下限。無いと、初めの頁は index を、残したいちばん古い試みから読み進める（期間が短くても、記録の多さに沿って遅い）。
+        // 期間の前に始まって重なる試みは、`from` より後に終わるか、終わっていない物なので、その中のいちばん早い始まりから読む。
+        // 副問いは終わりの index（attempts_period）だけで引く。`+started_at` は、attempts_started を前から歩かせないため。
+        // 2 つに分けるのは、or でつなぐと index だけで引けず、表を引き直すため。
+        // 続きの頁は、前の頁の最後の場所から読むので要らない。
+        let start = seconds(from);
+        query
+            .push(" and started_at >= min(")
+            .push_bind(start)
+            .push(", coalesce((select min(+started_at) from attempts where ended_at > ")
+            .push_bind(start)
+            .push("), ")
+            .push_bind(start)
+            .push("), coalesce((select min(+started_at) from attempts where ended_at is null), ")
+            .push_bind(start)
+            .push("))");
+    }
+    only(&mut query, repo);
+    follow(&mut query, ">", after);
+    query
+        .push(" order by started_at, run_id, number limit ")
+        .push_bind(limit);
+    query
 }
 
 fn only(query: &mut QueryBuilder<Sqlite>, repo: Option<&RepoName>) {
@@ -200,4 +235,66 @@ fn kept(row: &SqliteRow) -> Result<Kept, sqlx::Error> {
 /// 秒より細かい端を、次の秒に上げる。
 fn seconds_up(at: OffsetDateTime) -> i64 {
     seconds(at) + i64::from(at.nanosecond() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 問いの計画（`explain query plan` の行）。値は計画に効かないので、みな 0 を渡す。
+    async fn plan(store: &Store, query: &QueryBuilder<Sqlite>) -> Vec<String> {
+        let sql = format!("explain query plan {}", query.sql().as_str());
+        let binds = sql.matches('?').count();
+        let mut ask = sqlx::query(sqlx::AssertSqlSafe(sql));
+        for _ in 0..binds {
+            ask = ask.bind(0_i64);
+        }
+        let rows = ask.fetch_all(&store.pool).await.unwrap();
+        rows.iter().map(|row| row.get("detail")).collect()
+    }
+
+    #[tokio::test]
+    async fn pages_are_read_along_an_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db")).await.unwrap();
+        let from = OffsetDateTime::UNIX_EPOCH;
+        let to = from + time::Duration::days(90);
+        let place = Place {
+            started_at: from,
+            run_id: 1,
+            number: 1,
+        };
+        let repo: RepoName = "octo/hello".parse().unwrap();
+        let sorted = |plan: &[String]| plan.iter().all(|line| !line.contains("TEMP B-TREE"));
+
+        // 期間に重なる試み: 表も index も端から読まず、どれも範囲を決めて引く（頁ごとの重さが、記録の多さに沿わない）。
+        for (what, query) in [
+            ("初めの頁", overlapping_query(from, to, None, None, 100)),
+            (
+                "続きの頁",
+                overlapping_query(from, to, None, Some(place), 100),
+            ),
+            (
+                "repo を絞る",
+                overlapping_query(from, to, Some(&repo), None, 100),
+            ),
+        ] {
+            let plan = plan(&store, &query).await;
+            let ranged = plan
+                .iter()
+                .filter(|line| {
+                    line.starts_with("SCAN attempts") || line.starts_with("SEARCH attempts")
+                })
+                .all(|line| line.starts_with("SEARCH attempts") && line.contains('('));
+            assert!(ranged && sorted(&plan), "{what}: {plan:?}");
+        }
+        // 新しい順の一覧: index を後ろから読み、limit で止める（並べ直さない）。
+        for (what, query) in [
+            ("初めの頁", latest_query(None, None, 100)),
+            ("続きの頁", latest_query(None, Some(place), 100)),
+        ] {
+            let plan = plan(&store, &query).await;
+            assert!(sorted(&plan), "{what}: {plan:?}");
+        }
+    }
 }
