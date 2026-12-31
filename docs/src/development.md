@@ -42,7 +42,7 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 |---|---|
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方・収集の状態） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
-| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`。表の図は [DB の作り](figures/erd.html)、列の意味は [表ごとの解説](figures/tables.html)）。run は試みごとに 1 行。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`。表の図は [DB の作り](figures/erd.html)、列の意味は [表ごとの解説](figures/tables.html)）。同じ run でも、再実行した分は別の行に残す。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
 | `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/launcher`（`actions-stopwatch-launcher`） | container の中で server と収集を起こし、落ちたら起こし直し、止める合図を渡す process |
