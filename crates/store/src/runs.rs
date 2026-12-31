@@ -135,6 +135,8 @@ fn overlapping_query(
         // 期間の前に始まって重なる試みは、`from` より後に終わるか、終わっていない物なので、その中のいちばん早い始まりから読む。
         // 副問いは終わりの index（attempts_period）だけで引く。`+started_at` は、attempts_started を前から歩かせないため。
         // 2 つに分けるのは、or でつなぐと index だけで引けず、表を引き直すため。
+        // 表のどこかに古い終わっていない試みがあると、下限はその始まりまで下がる（repo を絞っても、副問いは repo をまたぐ）。
+        // 答えは変わらず、初めの頁が、そこから読み進めるだけ。
         // 続きの頁は、前の頁の最後の場所から読むので要らない。
         let start = seconds(from);
         query
@@ -253,6 +255,11 @@ mod tests {
         rows.iter().map(|row| row.get("detail")).collect()
     }
 
+    /// 計画の行が、表 attempts を読む行か（表を端から読む `SCAN` も、範囲や index で引く `SEARCH` も）。
+    fn reads_attempts(line: &str) -> bool {
+        line.starts_with("SCAN attempts") || line.starts_with("SEARCH attempts")
+    }
+
     #[tokio::test]
     async fn pages_are_read_along_an_index() {
         let dir = tempfile::tempdir().unwrap();
@@ -268,33 +275,44 @@ mod tests {
         let sorted = |plan: &[String]| plan.iter().all(|line| !line.contains("TEMP B-TREE"));
 
         // 期間に重なる試み: 表も index も端から読まず、どれも範囲を決めて引く（頁ごとの重さが、記録の多さに沿わない）。
-        for (what, query) in [
-            ("初めの頁", overlapping_query(from, to, None, None, 100)),
+        // 数は attempts を引く行の数（初めの頁は、本の問いと下限の副問い 2 つ）。行の形が変わって 1 つも当たらない時に、黙って通さない。
+        for (what, query, reads) in [
+            ("初めの頁", overlapping_query(from, to, None, None, 100), 3),
             (
                 "続きの頁",
                 overlapping_query(from, to, None, Some(place), 100),
+                1,
             ),
             (
                 "repo を絞る",
                 overlapping_query(from, to, Some(&repo), None, 100),
+                3,
             ),
         ] {
             let plan = plan(&store, &query).await;
-            let ranged = plan
+            let attempts: Vec<_> = plan.iter().filter(|line| reads_attempts(line)).collect();
+            let ranged = attempts
                 .iter()
-                .filter(|line| {
-                    line.starts_with("SCAN attempts") || line.starts_with("SEARCH attempts")
-                })
                 .all(|line| line.starts_with("SEARCH attempts") && line.contains('('));
-            assert!(ranged && sorted(&plan), "{what}: {plan:?}");
+            assert!(
+                attempts.len() == reads && ranged && sorted(&plan),
+                "{what}: {plan:?}"
+            );
         }
-        // 新しい順の一覧: index を後ろから読み、limit で止める（並べ直さない）。
+        // 新しい順の一覧: attempts を 1 度、index を後ろから読み、limit で止める（並べ直さない）。
         for (what, query) in [
             ("初めの頁", latest_query(None, None, 100)),
             ("続きの頁", latest_query(None, Some(place), 100)),
         ] {
             let plan = plan(&store, &query).await;
-            assert!(sorted(&plan), "{what}: {plan:?}");
+            let attempts: Vec<_> = plan.iter().filter(|line| reads_attempts(line)).collect();
+            let along = attempts
+                .iter()
+                .all(|line| line.contains("USING INDEX attempts_started"));
+            assert!(
+                attempts.len() == 1 && along && sorted(&plan),
+                "{what}: {plan:?}"
+            );
         }
     }
 }
