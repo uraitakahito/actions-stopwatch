@@ -2,7 +2,7 @@
 
 actions-stopwatch の DB は SQLite の表 9 個で、**測った run**・**GitHub に聞くための控え**・**収集の状態** の 3 つに分かれる。
 
-- 測る単位は run でなく試み。流し直した run は、試みごとに `attempts` の 1 行になる。
+- 測る単位は run でなく試み。再実行した run は、試みごとに `attempts` の 1 行になる。
 - `repos` → `attempts` → `jobs` → `steps` は外部キーでつながり、親の行を消すと子の行も消える。
 - 終わった試みは、終わっていない頃の答えや job の無い答えでは書き替えない。
 - 時刻は UNIX 秒の整数。`api_calls` と `api_hold` だけがミリ秒。
@@ -86,11 +86,11 @@ repo 1 つが 1 行。測る repo に足した時か、[probe --save](https://ur
 
 ## attempts: run の試み {#attempts}
 
-run を流し直すたびに 1 行を足す。終わっていない試みも入り、終わるまで書き替える。主キーは `run_id` と `number` の組。[](source:m-attempts)[](source:m-seen)[](source:store-rs)
+run を再実行するたびに 1 行を足す。終わっていない試みも入り、終わるまで書き替える。主キーは `run_id` と `number` の組。[](source:m-attempts)[](source:m-seen)[](source:store-rs)
 
 | 列 | 型 | 意味 |
 | --- | --- | --- |
-| `run_id` | `integer` | GitHub の run の id。流し直しても変わらない |
+| `run_id` | `integer` | GitHub の run の id。再実行しても変わらない |
 | `number` | `integer` | 試みの番号（1 から） |
 | `repo` | `integer` | `repos` の `id` |
 | `run_number` | `integer` | workflow ごとの run の通し番号（GitHub の画面の `#376`） |
@@ -99,7 +99,7 @@ run を流し直すたびに 1 行を足す。終わっていない試みも入�
 | `branch` | `text`・空も可 | run の branch |
 | `commit_title` | `text`・空も可 | commit の文の 1 行目 |
 | `url` | `text` | GitHub の run のページ |
-| `started_at` | `integer` | この試みの始まり。流し直した試みの時間も、ここから測る |
+| `started_at` | `integer` | この試みの始まり。再実行した試みの時間も、ここから測る |
 | `updated_at` | `integer` | GitHub の側で最後に変わった時刻 |
 | `ended_at` | `integer`・空も可 | 試みの終わり。終わっていなければ空 |
 | `seen_at` | `integer` | この試みの姿を、GitHub から最後に受け取った時刻 |
@@ -127,7 +127,7 @@ run を流し直すたびに 1 行を足す。終わっていない試みも入�
 
 - `cancel_reason` は、`time_limit`（`timeout-minutes` で切れた）・`other`（人が止めたか、後の run に譲った）・`unclear`（見分けられない）のどれか。
 - 訳を聞くのは、取り消しで終わった試みの、取り消された job だけ。[probe --save](https://uraitakahito.github.io/actions-stopwatch/probe.html#probe-save) は訳を聞かない。[](source:queue-rs)
-- 流し直した試みには、前の試みから引き継がれた job も並ぶ。数えないのは読む側。
+- 再実行した試みには、前の試みから引き継がれた job も並ぶ。数えないのは読む側。
 
 ## steps: job の step {#steps}
 
@@ -165,7 +165,7 @@ job を受け取るたびに、その job の step をみな入れ替える。�
 | kind の語 | 聞く物 | 並ぶ時 |
 | --- | --- | --- |
 | `run` | run のいちばん新しい試み | 終わっていない run が、一覧に出なくなった |
-| `attempt` | 番号で名指した試み | 流し直した run の、前の試みを終わりまで見ていない |
+| `attempt` | 番号で名指した試み | 再実行した run の、前の試みを終わりまで見ていない |
 | `jobs` | 終わった試みの job | 試みが終わったと分かった |
 | `annotations` | 取り消された job の注記 | 試みが取り消しで終わった |
 
