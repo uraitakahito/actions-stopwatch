@@ -42,7 +42,7 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 |---|---|
 | `crates/core`（`actions_stopwatch_core`） | 純粋な計算。DB も network も持たない（待ちと実行の分け方・repo の名の読み・GitHub に聞く間の置き方・収集の状態） |
 | `crates/github`（`actions_stopwatch_github`） | GitHub の API の応答の形と、HTTPS で聞く部品 |
-| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`。表の図は [DB の作り](figures/erd.html)、列の意味は [表ごとの解説](figures/tables.html)）。同じ run でも、再実行した分は別の行に残す。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
+| `crates/store`（`actions_stopwatch_store`） | 測った run を残す SQLite の DB（表は `migrations/`。表の図は [DB の ER 図](figures/erd.html)、列の意味は [表ごとの解説](figures/tables.html)）。同じ run でも、再実行した分は別の行に残す。GitHub に送った時刻と、断られた後の待ち、収集の状態も残す |
 | `crates/collector`（`actions-stopwatch-collector`） | 測る repo の run・試み・job を、定期的に GitHub に聞いて DB に残す process |
 | `crates/server`（`actions-stopwatch-server`） | API の server。DB だけを読み書きし、GitHub には聞かない |
 | `crates/launcher`（`actions-stopwatch-launcher`） | container の中で server と収集を起こし、落ちたら起こし直し、止める合図を渡す process |
@@ -129,10 +129,10 @@ GitHub の答えでも待つ。
 
 | ページ | 元 | 中身 |
 |---|---|---|
-| [DB の作り](figures/erd.html) | `docs/figures/erd.json`（Archify の ERD の JSON。書き方は Archify の `schemas/erd.schema.json`） | 操作できる ERD。表・列・結びのほか、DB の開き方・表ごとの解説への link・結びの種類・決まりを、図の脇の札（`cards`）に書く |
+| [DB の ER 図](figures/erd.html) | `docs/figures/erd.json`（Archify の ERD の JSON。書き方は Archify の `schemas/erd.schema.json`） | 操作できる ERD。表・列・結びのほか、DB の開き方・表ごとの解説への link・結びの種類・決まりを、図の脇の札（`cards`）に書く |
 | [表ごとの解説](figures/tables.html) | `docs/figures/tables.archify.md`（Archify の解説のページの下書き。書き方は Archify の `references/explainer-authoring.md`） | 表ごとの列の型と意味・行を足す時と消す時・結ぶ表の小さな図 |
 
-md のページでないので `SUMMARY.md` には載せず、目次の「作る」の終わりの「DB の作り」は `docs/sidebar-figures.js`（`docs/book.toml` の `additional-js`）が足す。表ごとの解説は目次に載せず、ERD の札「表ごとの解説」の表の名から、その表の欄へ飛ぶ。札は字だけなので、札の中の `[字](tables.html#<欄>)` を `ci/docs-figures.sh` が描く時に link にする。表ごとの解説の `probe --save` は、[その場で測る](probe.md#probe-save) の `--save` の行へ飛ぶ。解説のページの下書きに書ける外への link は `http(s)` の URL だけなので、公開した本の URL で書く。
+md のページでないので `SUMMARY.md` には載せず、目次の「作る」の終わりの「DB の ER 図」は `docs/sidebar-figures.js`（`docs/book.toml` の `additional-js`）が足す。表ごとの解説は目次に載せず、ERD の札「表ごとの解説」の表の名から、その表の欄へ飛ぶ。札は字だけなので、札の中の `[字](tables.html#<欄>)` を `ci/docs-figures.sh` が描く時に link にする。表ごとの解説の `probe --save` は、[その場で測る](probe.md#probe-save) の `--save` の行へ飛ぶ。解説のページの下書きに書ける外への link は `http(s)` の URL だけなので、公開した本の URL で書く。
 
 1. 表や列を足したら（`crates/store/migrations/` に移行を足したら）、同じ PR で `docs/figures/erd.json` と `docs/figures/tables.archify.md` を直す。移行と図が合うかを見る確かめは無いので、ここは人が見る。
 2. Archify を取って置き、`ARCHIFY` にその `bin/archify.mjs` の path を入れて描く（node が要る。Archify のバージョンは `ci/docs-figures.sh` の `ARCHIFY_VERSION` に固めてあり、違うと落ちる）。

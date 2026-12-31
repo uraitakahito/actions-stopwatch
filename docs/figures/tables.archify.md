@@ -31,7 +31,7 @@ actions-stopwatch の DB は SQLite の表 9 個で、**測った run**・**GitH
 
 ## 書く者と読む者 {#writers}
 
-server と収集の 2 つの process が、同じ DB の file を開く。表は、DB を開いた process が新しくする。9 個の表の結びの全体は、本の目次の「DB の作り」の図にある。
+server と収集の 2 つの process が、同じ DB の file を開く。表は、DB を開いた process が新しくする。9 個の表の結びの全体は、本の目次の「DB の ER 図」にある。
 
 | 書く者 | 書く表 | いつ |
 | --- | --- | --- |
