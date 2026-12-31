@@ -31,7 +31,7 @@ enum Command {
     Probe {
         /// 測る repo（owner/name）
         repo: RepoName,
-        /// 新しい方から何本の run を測るか。認証なしで GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（流し直しがあれば、前の試みごとに 2 回ずつ足す）使う
+        /// 新しい方から何本の run を測るか。認証なしで GitHub に聞けるのは 1 時間に 60 回（App なら 5000 回）で、run 1 本に 1 回（再実行していれば、前の試みごとに 2 回ずつ足す）使う
         #[arg(short = 'L', long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(1..=50))]
         limit: u8,
         /// `--limit` の前の名。当分は受け、替わったことを伝える（help には出さない）
@@ -65,7 +65,7 @@ enum Command {
         /// この repo の run だけ（owner/name）
         #[arg(long)]
         repo: Option<RepoName>,
-        /// 新しい方から何本まで（流し直した run は、試みごとに 1 本）
+        /// 新しい方から何本まで（再実行した run は、試みごとに 1 本）
         #[arg(short = 'L', long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=1000))]
         limit: u16,
     },

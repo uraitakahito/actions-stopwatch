@@ -13,10 +13,10 @@ image は public で、だれでも取って中を見られます。**出すの�
 
 | 落ちた job | すること |
 |---|---|
-| `check` | 何も出ていない。出した tag は打ち直さず、直して次のバージョンを出す。通信の切れなどで落ちたなら、落ちた job だけを流し直す |
+| `check` | 何も出ていない。出した tag は打ち直さず、直して次のバージョンを出す。通信の切れなどで落ちたなら、落ちた job だけを再実行する |
 | `push` の、image を置く前 | 同じ |
-| `push` の、image を置いた後 | 流し直さない（「同じ tag がもうある」で落ちる）。本は `gh workflow run docs.yml --ref v<version>` で出し、release は手で書く |
-| `docs` | 落ちた job だけを流し直す |
+| `push` の、image を置いた後 | 再実行しない（「同じ tag がもうある」で落ちる）。本は `gh workflow run docs.yml --ref v<version>` で出し、release は手で書く |
+| `docs` | 落ちた job だけを再実行する |
 
 GitHub Pages の環境 `github-pages` は、`main` と tag `v*` からの公開を許す設定にします。tag を続けて打つ時は、前の release が終わってから打ちます（本は終わりに出るので、後から終わった方が残ります）。
 
