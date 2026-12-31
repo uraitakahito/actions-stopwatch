@@ -4,11 +4,15 @@ GitHub の API から run・job・step の時刻と状態を読み、引き算�
 
 ## GitHub から読む物
 
-API の path は、どれも `https://api.github.com/repos/{owner}/{repo}` の後に続く部分です。
+API の path は、どれも `https://api.github.com/repos/{owner}/{repo}` の後に続く部分です。たとえば、この repo の run の一覧は次の URL で、公開の repo なのでブラウザで開けます。
+
+<https://api.github.com/repos/uraitakahito/actions-stopwatch/actions/runs>
+
+path や repo の名が違う時のほか、private の repo を認証なしで開いた時にも、404（Not Found）が返ります。
 
 | 読む物と API | 使う項目 | 何に使うか |
 |---|---|---|
-| **run の一覧**<br>`/actions/runs` | `id`・`run_attempt`・`status`・`conclusion`・`run_started_at` | 測る run と試みを見つける。`run_started_at` を試みの始まりとする |
+| **run の一覧**<br>`/actions/runs` | `id`・`run_attempt`・`status`・`conclusion`・`run_started_at` | どの run の、何回目の実行を測るかを決める。`run_started_at` を試みの始まりとする |
 | **試み 1 つ**<br>`/actions/runs/{id}/attempts/{n}` | 一覧と同じ | 一覧に出ない、前の試みを読む |
 | **run 1 つ**（収集だけ）<br>`/actions/runs/{id}` | 一覧と同じ | 終わる前に一覧に載らなくなった run の続きを読む |
 | **job と step**<br>`/actions/runs/{id}/attempts/{n}/jobs` | job の `created_at`・`started_at`・`completed_at`・`status`・`conclusion`・`runner_name`・`run_attempt`<br>step（`steps`）の `started_at`・`completed_at`・`status`・`conclusion` | 時刻から、待ちと実行の長さを出す。ほかの項目で、数えない job を見分ける。最後に終わった job の `completed_at` を試みの終わりとする |
