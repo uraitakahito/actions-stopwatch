@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 元: docs/figures/erd.json sha256:3ba995dee428c875e84fc2f0aa81a00b14db6afb971c6f247413766b77f18d1b Archify 3.3.5 -->
+<!-- 元: docs/figures/erd.json sha256:d2abc4b443d8f52cfb13a95b4ebc41c12eaf3d3bac4d180f351243ea7ffc1907 Archify 3.3.5 -->
 <html lang="ja" data-theme="dark" data-preset="classic">
 <head>
   <meta charset="UTF-8">
@@ -7266,7 +7266,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>決まり</h3>
         </div>
         <ul>
-          <li>測る単位は run でなく試み。再実行した run は、試みごとに attempts の 1 行になる。</li>
+          <li>測る単位は run でなく試み。同じ run でも、再実行した分は attempts の別の行になる。</li>
           <li>PK は主キー、UK は一意。組で主キーか一意の物（jobs の run_id・attempt・id など）は、組の列のどれにも付けた。</li>
           <li>ほかの表と結ばない表が 3 つある。api_hold は GitHub に聞く間を置くため、collector_events と collector_heartbeat は収集の状態を見せるため。api_calls は、一覧の印の付いた行だけが repos と結ぶ。</li>
           <li>api_hold と collector_heartbeat は、多くても 1 行。</li>

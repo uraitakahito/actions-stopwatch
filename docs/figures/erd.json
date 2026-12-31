@@ -546,7 +546,7 @@
       "dot": "amber",
       "title": "決まり",
       "items": [
-        "測る単位は run でなく試み。再実行した run は、試みごとに attempts の 1 行になる。",
+        "測る単位は run でなく試み。同じ run でも、再実行した分は attempts の別の行になる。",
         "PK は主キー、UK は一意。組で主キーか一意の物（jobs の run_id・attempt・id など）は、組の列のどれにも付けた。",
         "ほかの表と結ばない表が 3 つある。api_hold は GitHub に聞く間を置くため、collector_events と collector_heartbeat は収集の状態を見せるため。api_calls は、一覧の印の付いた行だけが repos と結ぶ。",
         "api_hold と collector_heartbeat は、多くても 1 行。"

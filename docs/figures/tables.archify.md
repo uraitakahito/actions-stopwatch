@@ -2,7 +2,7 @@
 
 actions-stopwatch の DB は SQLite の表 9 個で、**測った run**・**GitHub に聞くための控え**・**収集の状態** の 3 つに分かれる。
 
-- 測る単位は run でなく試み。再実行した run は、試みごとに `attempts` の 1 行になる。
+- 測る単位は run でなく試み。同じ run でも、再実行した分は `attempts` の別の行になる。
 - `repos` → `attempts` → `jobs` → `steps` は外部キーでつながり、親の行を消すと子の行も消える。
 - 終わった試みは、終わっていない頃の答えや job の無い答えでは書き替えない。
 - 時刻は UNIX 秒の整数。`api_calls` と `api_hold` だけがミリ秒。
@@ -112,7 +112,7 @@ run を再実行するたびに 1 行を足す。終わっていない試みも�
 
 ## jobs: 試みの job {#jobs}
 
-試みごとの job が 1 行。待ちは `created_at` から `started_at` まで、実行は `started_at` から `completed_at` まで。主キーは `run_id`・`attempt`・`id` の組。[](source:m-jobs)[](source:m-cancel)
+試みの job 1 つが 1 行。待ちは `created_at` から `started_at` まで、実行は `started_at` から `completed_at` まで。主キーは `run_id`・`attempt`・`id` の組。[](source:m-jobs)[](source:m-cancel)
 
 | 列 | 型 | 意味 |
 | --- | --- | --- |
