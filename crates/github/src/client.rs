@@ -63,7 +63,7 @@ pub enum Error {
     Rejected {
         status: StatusCode,
         path: String,
-        /// 残りの回数が 0 の時の、戻る時刻（UNIX 秒）。
+        /// 聞きすぎで断られた時の、戻る時刻（UNIX 秒）。残りの回数を使い切った時も、二次の制限の時も。
         rate_limited_until: Option<i64>,
         /// どう名乗って聞いたか（訳の字を分けるため）。
         named: Named,
@@ -153,7 +153,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Error {
-    /// 回数を使い切って断られた時の、戻る時刻（UNIX 秒）。
+    /// 聞きすぎで断られた時（残りの回数を使い切った・二次の制限）の、戻る時刻（UNIX 秒）。
     pub fn rate_limited_until(&self) -> Option<i64> {
         match self {
             Self::Rejected {
@@ -477,7 +477,10 @@ impl Client {
                     target = next;
                     moves += 1;
                 }
-                _ => return Err(refused(status, path, &headers, self.named())),
+                _ => {
+                    let now = (self.clock)();
+                    return Err(refused(status, path, &headers, &body, now, self.named()));
+                }
             }
         }
     }
@@ -518,7 +521,8 @@ impl Client {
             app.installed(None);
         }
         if status != StatusCode::CREATED {
-            return Err(refused(status, &path, &headers, Named::App));
+            let now = (self.clock)();
+            return Err(refused(status, &path, &headers, &body, now, Named::App));
         }
         let token: InstallationToken =
             serde_json::from_slice(&body).map_err(|_| Error::MalformedToken)?;
@@ -546,7 +550,8 @@ impl Client {
         let path = "/app/installations?per_page=1";
         let (status, headers, body) = self.send(Method::GET, path, None, Caller::App(jwt)).await?;
         if status != StatusCode::OK {
-            return Err(refused(status, path, &headers, Named::App));
+            let now = (self.clock)();
+            return Err(refused(status, path, &headers, &body, now, Named::App));
         }
         let installations: Vec<Installation> = read(path, &body)?;
         let installation = installations
@@ -687,12 +692,15 @@ fn jobs_path(repo: &RepoName, id: u64, attempt: u32, page: u32) -> String {
     )
 }
 
-fn refused(status: StatusCode, path: &str, headers: &HeaderMap, named: Named) -> Error {
-    let until = rate_limited_until(
-        status,
-        number(headers, "x-ratelimit-remaining"),
-        number(headers, "x-ratelimit-reset"),
-    );
+fn refused(
+    status: StatusCode,
+    path: &str,
+    headers: &HeaderMap,
+    body: &[u8],
+    now: OffsetDateTime,
+    named: Named,
+) -> Error {
+    let until = rate_limited_until(&reply(status, headers, body), now);
     rejected(status, path, until, named)
 }
 
@@ -738,17 +746,18 @@ fn reply(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Reply {
     }
 }
 
-/// 回数を使い切って断られた時だけ、戻る時刻を返す。最後の 1 回が 404 だった時も残りは 0 なので、断りの番号も見る。
-fn rate_limited_until(
-    status: StatusCode,
-    remaining: Option<i64>,
-    reset: Option<i64>,
-) -> Option<i64> {
-    let refused = matches!(
-        status,
-        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
-    );
-    (refused && remaining == Some(0)).then_some(reset).flatten()
+/// 聞きすぎで断られた時だけ、戻る時刻を返す。最後の 1 回が 404 だった時も残りは 0 なので、断りかは `reply` で見る。
+/// 残りを使い切っていれば回数が戻る時刻、二次の制限なら待てと言われた長さの後（言われなければ GitHub の docs の
+/// とおり 1 分の後）。
+fn rate_limited_until(reply: &Reply, now: OffsetDateTime) -> Option<i64> {
+    if !reply.over_limit {
+        return None;
+    }
+    let until = match (reply.remaining, reply.reset) {
+        (Some(0), Some(reset)) => reset,
+        _ => now + reply.retry_after.unwrap_or(time::Duration::MINUTE),
+    };
+    Some(until.unix_timestamp())
 }
 
 /// hyper の誤りは、訳（名前を引けない・証明書が合わない など）を内側の誤りに持つ。
@@ -768,12 +777,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_refusal_with_nothing_left_is_a_rate_limit() {
-        let at = |status, remaining| rate_limited_until(status, Some(remaining), Some(1000));
-        assert_eq!(at(StatusCode::FORBIDDEN, 0), Some(1000));
-        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, 0), Some(1000));
-        assert_eq!(at(StatusCode::FORBIDDEN, 1), None);
-        assert_eq!(at(StatusCode::NOT_FOUND, 0), None);
+    fn only_a_refusal_for_asking_too_much_is_a_rate_limit() {
+        let now = OffsetDateTime::from_unix_timestamp(500).unwrap();
+        let at = |status, headers: &[(&'static str, &str)], body: &str| {
+            let mut map = HeaderMap::new();
+            for (name, value) in headers {
+                map.insert(*name, HeaderValue::from_str(value).unwrap());
+            }
+            rate_limited_until(&reply(status, &map, body.as_bytes()), now)
+        };
+        let spent = [
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1000"),
+        ];
+        assert_eq!(at(StatusCode::FORBIDDEN, &spent, ""), Some(1000));
+        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, &spent, ""), Some(1000));
+        // 二次の制限: 待てと言われた長さの後。言われなければ 1 分の後。
+        let secondary = [("x-ratelimit-remaining", "40"), ("retry-after", "30")];
+        assert_eq!(at(StatusCode::FORBIDDEN, &secondary, ""), Some(530));
+        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, &[], ""), Some(560));
+        let said = "You have exceeded a secondary rate limit";
+        assert_eq!(at(StatusCode::FORBIDDEN, &[], said), Some(560));
+        // 権限が無い 403 と、残りが 0 の 404 は、聞きすぎではない。
+        let left = [("x-ratelimit-remaining", "1")];
+        assert_eq!(
+            at(StatusCode::FORBIDDEN, &left, "Resource not accessible"),
+            None
+        );
+        assert_eq!(at(StatusCode::NOT_FOUND, &spent, ""), None);
     }
 
     #[test]

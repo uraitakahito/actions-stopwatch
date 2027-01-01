@@ -774,17 +774,19 @@ mod tests {
                 return Reply::new(200, r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read","metadata":"read"}}]"#);
             }
             if path.starts_with("/installation/repositories") {
-                let names = ["octo/rerun", "octo/Hello", "octo/busy", "octo/quiet", "octo/empty", "octo/broken"];
+                let names = ["octo/rerun", "octo/Hello", "octo/busy", "octo/quiet", "octo/empty", "octo/broken", "octo/kept"];
                 let repos: Vec<String> = names.iter().map(|n| format!(r#"{{"full_name":"{n}"}}"#)).collect();
-                return Reply::new(200, format!(r#"{{"total_count":6,"repositories":[{}]}}"#, repos.join(",")));
+                return Reply::new(200, format!(r#"{{"total_count":7,"repositories":[{}]}}"#, repos.join(",")));
             }
             if limited.load(Ordering::SeqCst) {
-                return Reply::new(403, "{}")
-                    .header("x-ratelimit-remaining", 0)
-                    .header("x-ratelimit-reset", 1_797_469_200);
+                // 二次の制限。残りの回数は在るが、待てと言われる。
+                return Reply::new(403, r#"{"message":"You have exceeded a secondary rate limit"}"#)
+                    .header("x-ratelimit-remaining", 4000)
+                    .header("retry-after", 60);
             }
             match path.as_str() {
                 "/repos/octo/busy/actions/runs?per_page=1" => Reply::new(200, run("2026-12-16T23:00:00Z", "2026-12-16T23:00:00Z")),
+                "/repos/octo/kept/actions/runs?per_page=1" => Reply::new(200, run("2026-12-16T20:00:00Z", "2026-12-16T20:00:00Z")),
                 // 作られたのは前だが、期間の内に再実行された。
                 "/repos/octo/rerun/actions/runs?per_page=1" => Reply::new(200, run("2026-12-01T00:00:00Z", "2026-12-16T12:00:00Z")),
                 "/repos/octo/quiet/actions/runs?per_page=1" => Reply::new(200, run("2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z")),
@@ -814,6 +816,24 @@ mod tests {
         let api = format!("http://{}", listener.local_addr().unwrap());
         let router = actions_stopwatch_server::app(store.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
+        // run を残しただけで、測っていない repo。
+        let kept: RepoName = "octo/kept".parse().unwrap();
+        let attempt = actions_stopwatch_core::run::Attempt {
+            run_id: 1,
+            number: 1,
+            run_number: 1,
+            workflow: ".github/workflows/ci.yml".into(),
+            event: "push".into(),
+            branch: None,
+            commit_title: None,
+            status: actions_stopwatch_core::timing::Status::InProgress,
+            conclusion: None,
+            url: "https://github.com/octo/kept/actions/runs/1".into(),
+            started_at: datetime!(2026-12-10 00:00 UTC),
+            updated_at: datetime!(2026-12-10 00:01 UTC),
+        };
+        let seen = datetime!(2026-12-10 00:02 UTC);
+        store.save(&kept, &attempt, &[], seen).await.unwrap();
         let limited = Arc::new(AtomicBool::new(false));
         let fake = github(limited.clone()).await;
         let sync = async |flags: &[&str]| {
@@ -842,23 +862,26 @@ mod tests {
 
         let tried = sync(&["--dry-run"]).await;
         let lines: Vec<&str> = tried.shown.lines().collect();
-        assert_eq!(lines.len(), 4, "{}", tried.shown);
+        assert_eq!(lines.len(), 5, "{}", tried.shown);
         assert!(
             lines[0].starts_with("読めない  octo/broken  "),
             "{}",
             tried.shown
         );
         assert_eq!(lines[1], "足す予定  octo/busy  最後の run 12-16 23:00:00");
-        assert_eq!(lines[2], "足す予定  octo/rerun  最後の run 12-16 12:00:00");
+        // 測っていない repo も、期間の内なら足す。
+        assert_eq!(lines[2], "足す予定  octo/kept  最後の run 12-16 20:00:00");
+        assert_eq!(lines[3], "足す予定  octo/rerun  最後の run 12-16 12:00:00");
         assert_eq!(
-            lines[3],
-            "足す予定 2・登録済み 1・期間の外 2・読めない 1（--dry-run なので足していない）"
+            lines[4],
+            "足す予定 3・測っている 1・期間の外 2・読めない 1（--dry-run なので足していない）"
         );
         assert_eq!(
             tried.error.unwrap(),
             "1 個の repo を読めなかったか、足せなかった"
         );
-        assert_eq!(names().await, ["octo/hello"]);
+        assert_eq!(names().await, ["octo/hello", "octo/kept"]);
+        assert!(store.repos().await.unwrap()[1].recorded_since.is_none());
 
         let added = sync(&[]).await;
         assert!(
@@ -869,10 +892,16 @@ mod tests {
         assert!(
             added
                 .shown
-                .ends_with("足した 2・登録済み 1・期間の外 2・読めない 1\n")
+                .ends_with("足した 3・測っている 1・期間の外 2・読めない 1\n")
         );
-        assert_eq!(names().await, ["octo/busy", "octo/hello", "octo/rerun"]);
-        // 登録済みの repo には、run を聞かない。
+        let names_now = names().await;
+        assert_eq!(
+            names_now,
+            ["octo/busy", "octo/hello", "octo/kept", "octo/rerun"]
+        );
+        let repos = store.repos().await.unwrap();
+        assert!(repos.iter().all(|repo| repo.recorded_since.is_some()));
+        // 測っている repo には、run を聞かない。
         let asked = fake.paths();
         assert!(
             !asked
@@ -880,20 +909,20 @@ mod tests {
                 .any(|p| p.contains("/octo/Hello/") || p.contains("/octo/hello/"))
         );
 
-        // GitHub に待てと言われたら、残りは聞かずに止まる。
+        // GitHub に待てと言われたら（二次の制限でも）、残りは聞かずに止まる。
         limited.store(true, Ordering::SeqCst);
         let before = fake.paths().len();
         let stopped = sync(&[]).await;
+        let error = stopped.error.unwrap();
         assert!(
-            stopped
-                .error
-                .unwrap()
-                .starts_with("途中で止めた（残りの repo は見ていない）: ")
+            error.starts_with("途中で止めた（残りの repo は見ていない）: "),
+            "{error}"
         );
+        assert!(error.ends_with(" に戻る"), "{error}");
         // 名の順で初めの octo/broken で止まる。
         assert_eq!(
             stopped.shown,
-            "足した 0・登録済み 0・期間の外 0・読めない 0\n"
+            "足した 0・測っている 0・期間の外 0・読めない 0\n"
         );
         let runs = fake.paths()[before..]
             .iter()

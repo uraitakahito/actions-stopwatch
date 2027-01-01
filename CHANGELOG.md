@@ -7,6 +7,7 @@
 API と DB の移行は変わらない（前の版へ戻せる）。
 
 - `actions-stopwatch repo sync --active <1h|24h|7d|30d> [--dry-run]` を足した。GitHub App を入れた repo のうち、期間の内に run のあった物を、測る repo に足す（測っている repo は飛ばし、外しはしない）。
+- `probe`・`check-app` も、GitHub の二次の制限（待つ長さの付いた 403・429）で断られた時に、戻る時刻を出す（今までは、残りの回数を使い切った時だけ）。
 
 ## 0.4.0
 

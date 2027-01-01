@@ -64,15 +64,15 @@ impl Api {
             .collect())
     }
 
-    /// 記録のある repo の名（測っていない物も）。
-    pub async fn registered(&self) -> Result<Vec<String>, String> {
+    /// 測っている repo の名（run を残しただけで測っていない repo は入れない）。
+    pub async fn measured(&self) -> Result<Vec<String>, String> {
         let answer = self.client.list_repos().send().await;
         let answer = answer.map_err(|e| self.describe(&e))?;
-        Ok(answer
+        let measured = answer
             .repos()
             .iter()
-            .map(|repo| repo.name().to_owned())
-            .collect())
+            .filter(|r| r.recorded_since().is_some());
+        Ok(measured.map(|repo| repo.name().to_owned()).collect())
     }
 
     pub async fn remove_repo(&self, repo: &RepoName) -> Result<String, String> {

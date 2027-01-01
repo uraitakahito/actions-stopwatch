@@ -41,7 +41,7 @@ impl Active {
 #[derive(Default)]
 struct Tally {
     added: usize,
-    registered: usize,
+    measured: usize,
     outside: usize,
     failed: usize,
 }
@@ -61,11 +61,11 @@ pub async fn run(
     // 届かない server や使えない鍵なら、GitHub に聞く回数を使う前に終わる。
     let ready = async {
         let api = Api::new(api)?;
-        let registered = api.registered().await?;
+        let measured = api.measured().await?;
         let app = check_app::app(&app.app_id, &app.app_key_file).await?;
-        Ok::<_, String>((api, registered, app))
+        Ok::<_, String>((api, measured, app))
     };
-    let (api, registered, app) = match ready.await {
+    let (api, measured, app) = match ready.await {
         Ok(ready) => ready,
         Err(e) => return Outcome::from(Err(e)),
     };
@@ -76,13 +76,14 @@ pub async fn run(
     };
     installed.sort_by_key(|name| name.to_ascii_lowercase());
     // GitHub の名は、大文字と小文字を分けない。
-    let registered: HashSet<String> = registered.iter().map(|n| n.to_ascii_lowercase()).collect();
+    // run を残しただけで測っていない repo は、ほかと同じく期間で見て足す（足すと測り始める）。
+    let measured: HashSet<String> = measured.iter().map(|n| n.to_ascii_lowercase()).collect();
     let since = now - active.length();
     let did = if dry_run { "足す予定" } else { "足した" };
     let (mut shown, mut tally, mut stopped) = (String::new(), Tally::default(), None);
     for name in installed {
-        if registered.contains(&name.to_ascii_lowercase()) {
-            tally.registered += 1;
+        if measured.contains(&name.to_ascii_lowercase()) {
+            tally.measured += 1;
             continue;
         }
         let shown_name = printable(&name);
@@ -120,8 +121,8 @@ pub async fn run(
     }
     let _ = write!(
         shown,
-        "{did} {}・登録済み {}・期間の外 {}・読めない {}",
-        tally.added, tally.registered, tally.outside, tally.failed
+        "{did} {}・測っている {}・期間の外 {}・読めない {}",
+        tally.added, tally.measured, tally.outside, tally.failed
     );
     shown.push_str(if dry_run {
         "（--dry-run なので足していない）\n"

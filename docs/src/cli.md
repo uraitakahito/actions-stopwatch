@@ -70,14 +70,15 @@ cargo run -- repo sync --active 24h --dry-run \
 ```text
 足す予定  octo/hello  最後の run 12-16 23:00:00
 読めない  octo/other  GitHub が 404 を返した: /repos/octo/other/actions/runs?per_page=1
-足す予定 1・登録済み 3・期間の外 12・読めない 1（--dry-run なので足していない）
+足す予定 1・測っている 3・期間の外 12・読めない 1（--dry-run なので足していない）
 ```
 
 App ID と鍵の file は、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` でも渡せます（[`check-app`](github-app.md) と同じ）。
 
 - 見るのは、App を入れた repo だけです。App を入れていない repo は、run があっても出ません。App を入れる所を「All repositories」にすると、これから作る repo も見ます（[GitHub App を用意する](github-app.md)）。
 - 測っていない repo ごとに、いちばん新しい run を 1 本だけ GitHub に聞き、その run の作られた時か始まった時（再実行した時）が期間の内なら足します。新しい run の無い repo で、古い run だけを再実行した物は拾えません。
-- repo 1 つに 1 回、順に聞きます。App を入れた repo が多いと、その数だけ GitHub の回数を使います（収集とは別に数えます）。GitHub に待てと言われたら、残りは聞かずに止まり、失敗で終わります。
+- repo 1 つに 1 回、順に聞きます。App を入れた repo が多いと、その数だけ GitHub の回数を使います（収集とは別に数えます）。GitHub に待てと言われたら（回数を使い切った時も、二次の制限の時も）、残りは聞かずに止まり、戻る時刻を出して失敗で終わります。
+- `repo list` で「測っていない（残した run があるだけ）」と出る repo も、期間の内に run があれば足します（足すと測り始めます）。
 - 読めない repo があってもほかは続け、終わりに失敗で終わります。
 
 ## server の所
