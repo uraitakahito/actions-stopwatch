@@ -127,11 +127,11 @@ impl Config {
     }
 }
 
-/// 10 秒・1 分・10 分・1 時間に送ってよい数。`5,20,120,500` の形。
+/// 10 秒・1 分・10 分・1 時間に送ってよい数。`10,40,350,2000` の形。
 fn windows(text: &str) -> Result<[Window; 4], Invalid> {
     let invalid = || {
         Invalid(format!(
-            "{CALLS} は、10 秒・1 分・10 分・1 時間に送ってよい数を、小さい順に 5,20,120,500 の形で渡す（1 から {MOST_CALLS} まで）"
+            "{CALLS} は、10 秒・1 分・10 分・1 時間に送ってよい数を、小さい順に 10,40,350,2000 の形で渡す（1 から {MOST_CALLS} まで）"
         ))
     };
     let calls: Result<Vec<usize>, _> = text.split(',').map(|n| n.trim().parse()).collect();

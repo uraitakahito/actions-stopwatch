@@ -79,9 +79,11 @@ impl Store {
         Ok(fetch(&mut db, latest_query(repo, after, limit)).await?)
     }
 
-    /// `since` 以後に始まったか終わった試みか、`open_since` 以後に始まってまだ終わっていない試みが、
+    /// `open_since` 以後に始まった試みのうち、`since` 以後に始まったか終わった物か、まだ終わっていない物が、
     /// repo に残っているか。収集が止まった間に終わった試みは、終わりが届かないまま残りうるので、
-    /// 終わっていない試みは `open_since` で区切る。
+    /// 終わっていない試みは `open_since` で区切る。始まりで区切るので、問いは index で始まりの範囲を引く
+    /// （試みの表は伸び続けるので、repo ごとに表を端から読まない）。`open_since` より前に始まって `since` 以後に
+    /// 終わった長い試みは数えない。
     pub async fn active(
         &self,
         repo: &RepoName,
@@ -89,16 +91,12 @@ impl Store {
         open_since: OffsetDateTime,
     ) -> Result<bool, Error> {
         let mut db = self.pool.acquire().await?;
-        let active: bool = sqlx::query_scalar(
-            "select exists(select 1 from attempts join repos on repos.id = attempts.repo
-               where repos.name = ?1
-                 and (started_at >= ?2 or ended_at >= ?2 or (ended_at is null and started_at >= ?3)))",
-        )
-        .bind(repo.to_string())
-        .bind(seconds(since))
-        .bind(seconds(open_since))
-        .fetch_one(&mut *db)
-        .await?;
+        let active: bool = sqlx::query_scalar(ACTIVE)
+            .bind(repo.to_string())
+            .bind(seconds(since))
+            .bind(seconds(open_since))
+            .fetch_one(&mut *db)
+            .await?;
         Ok(active)
     }
 
@@ -257,6 +255,11 @@ fn kept(row: &SqliteRow) -> Result<Kept, sqlx::Error> {
     })
 }
 
+/// `Store::active` の問い。?1 が repo の名、?2 が `since`、?3 が `open_since`。
+const ACTIVE: &str = "select exists(select 1 from attempts join repos on repos.id = attempts.repo
+   where repos.name = ?1 and started_at >= ?3
+     and (started_at >= ?2 or ended_at >= ?2 or ended_at is null))";
+
 /// 秒より細かい端を、次の秒に上げる。
 fn seconds_up(at: OffsetDateTime) -> i64 {
     seconds(at) + i64::from(at.nanosecond() > 0)
@@ -281,6 +284,24 @@ mod tests {
     /// 計画の行が、表 attempts を読む行か（表を端から読む `SCAN` も、範囲や index で引く `SEARCH` も）。
     fn reads_attempts(line: &str) -> bool {
         line.starts_with("SCAN attempts") || line.starts_with("SEARCH attempts")
+    }
+
+    #[tokio::test]
+    async fn activity_is_read_within_a_range_of_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db")).await.unwrap();
+        let mut ask = sqlx::query(sqlx::AssertSqlSafe(format!("explain query plan {ACTIVE}")));
+        ask = ask.bind("octo/hello").bind(0_i64).bind(0_i64);
+        let rows = ask.fetch_all(&store.pool).await.unwrap();
+        let plan: Vec<String> = rows.iter().map(|row| row.get("detail")).collect();
+        let lines: Vec<&String> = plan.iter().filter(|line| reads_attempts(line)).collect();
+        assert!(!lines.is_empty(), "{plan:?}");
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.starts_with("SEARCH attempts") && line.contains("started_at>?")),
+            "{plan:?}"
+        );
     }
 
     #[tokio::test]

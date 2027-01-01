@@ -574,17 +574,21 @@ impl Collector {
     }
 }
 
-/// 動いている repo `busy` と静かな repo `idle` の一覧で、1 時間に聞く数と、その数が半分を越える窓。
+/// 動いている repo `busy` と静かな repo `idle` の一覧で、1 時間に聞く数と、その数が半分を越える窓のうち、
+/// いちばん越えている窓。
 fn crowded(config: &Config, busy: usize, idle: usize) -> Option<(i64, Window)> {
     let per_hour = |count: usize, every: Duration| {
         count as i64 * Duration::HOUR.whole_seconds() / every.whole_seconds().max(1)
     };
     let lists = per_hour(busy, config.interval) + per_hour(idle, config.idle_interval);
     let hour = Duration::HOUR.whole_seconds();
+    // 窓の半分に対する一覧の割合（lists × 長さ ÷ 数）で比べる。割らずに、掛けて比べる。
+    let load = |window: &Window| lists * window.length.whole_seconds();
     config
         .windows
         .into_iter()
-        .find(|window| lists * window.length.whole_seconds() * 2 > window.calls as i64 * hour)
+        .filter(|window| load(window) * 2 > window.calls as i64 * hour)
+        .max_by(|a, b| (load(a) * b.calls as i64).cmp(&(load(b) * a.calls as i64)))
         .map(|window| (lists, window))
 }
 
@@ -626,9 +630,9 @@ mod tests {
         let config = config(WINDOWS);
         // 動いている 17 と静かな 44 で 686 回。どの窓の半分にも届かない。
         assert_eq!(crowded(&config, 17, 44), None);
-        // みな動いていれば 1830 回で、10 秒の窓（10 回）の半分を越える。
+        // 全て動いていれば 1830 回で、4 つの窓の半分を全て越える。いちばん越えるのは 1 時間の窓（2000 回）。
         let (lists, window) = crowded(&config, 61, 0).unwrap();
-        assert_eq!((lists, window.length), (1830, Duration::seconds(10)));
+        assert_eq!((lists, window.length), (1830, Duration::HOUR));
 
         // 0.4.0 の窓では、2 分ごとの 9 repo（270 回）で 1 時間の窓（500 回）の半分を越える。
         let mut small = WINDOWS;
