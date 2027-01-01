@@ -50,7 +50,7 @@
      },
      {
       "number": 3,
-      "name": "tag が Cargo.toml のバージョンと同じで、main の上にあるか",
+      "name": "tag が Cargo.toml の版と同じで、main の上にあるか",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-16T11:06:31Z",
@@ -66,7 +66,7 @@
      },
      {
       "number": 5,
-      "name": "gitleaks を入れる（バージョンと checksum を固定）",
+      "name": "gitleaks を入れる（版と checksum を固定）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-16T11:08:43Z",

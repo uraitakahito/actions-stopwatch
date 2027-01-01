@@ -58,7 +58,7 @@
      },
      {
       "number": 4,
-      "name": "gitleaks を入れる（バージョンと checksum を固定）",
+      "name": "gitleaks を入れる（版と checksum を固定）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-10T19:00:47Z",
@@ -66,7 +66,7 @@
      },
      {
       "number": 5,
-      "name": "cargo-about を入れる（バージョンと checksum を固定。CLI の tar の許しの文の一覧を作る）",
+      "name": "cargo-about を入れる（版と checksum を固定。CLI の tar の許しの文の一覧を作る）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-10T19:00:48Z",
@@ -82,7 +82,7 @@
      },
      {
       "number": 7,
-      "name": "binary に、入ってよい物だけが入っているか（形・library・バージョン・秘密の走査）",
+      "name": "binary に、入ってよい物だけが入っているか（形・library・版・秘密の走査）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-10T19:01:23Z",
@@ -272,7 +272,7 @@
      },
      {
       "number": 4,
-      "name": "gitleaks を入れる（バージョンと checksum を固定）",
+      "name": "gitleaks を入れる（版と checksum を固定）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-10T18:27:37Z",

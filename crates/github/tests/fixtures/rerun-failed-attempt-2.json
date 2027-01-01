@@ -6,7 +6,7 @@
   "event": "pull_request",
   "head_branch": "t-ekc9/overview",
   "head_commit": {
-   "message": "docs: 概要から、要る castlist のバージョンと使う欄の段落を外す（t-ekc9）"
+   "message": "docs: 概要から、要る castlist の版と使う欄の段落を外す（t-ekc9）"
   },
   "status": "completed",
   "conclusion": "failure",
@@ -185,7 +185,7 @@
      },
      {
       "number": 7,
-      "name": "相手の castlist の binary を、出したバージョンの image から取り出す",
+      "name": "相手の castlist の binary を、出した版の image から取り出す",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-12T08:20:59Z",
@@ -217,7 +217,7 @@
      },
      {
       "number": 11,
-      "name": "Chromium の cache（バージョンは lock の Playwright のバージョンで決まる）",
+      "name": "Chromium の cache（版は lock の Playwright の版で決まる）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-12T08:21:12Z",
@@ -249,7 +249,7 @@
      },
      {
       "number": 23,
-      "name": "Post Chromium の cache（バージョンは lock の Playwright のバージョンで決まる）",
+      "name": "Post Chromium の cache（版は lock の Playwright の版で決まる）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-12T08:25:56Z",
@@ -447,7 +447,7 @@
      },
      {
       "number": 4,
-      "name": "Smithy のバージョンを読む",
+      "name": "Smithy の版を読む",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-12T08:20:42Z",
@@ -669,7 +669,7 @@
      },
      {
       "number": 4,
-      "name": "gitleaks を入れる（バージョンと checksum を固定）",
+      "name": "gitleaks を入れる（版と checksum を固定）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-12T08:24:40Z",
