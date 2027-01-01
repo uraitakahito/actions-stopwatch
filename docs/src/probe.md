@@ -19,7 +19,7 @@ ci.yml #376 試み 1  通った  12-17 02:18:26 から  待ち 0:04  実行 6:39
 
 | オプション | 意味 |
 |---|---|
-| `-L`, `--limit <数>` | 新しい方から何本の run を測るか（既定は 5、50 まで）。前の名 `--runs <数>` も当分は受け、`--limit` に替わったことを出して同じに動く（後の版で外す） |
+| `-L`, `--limit <数>` | 新しい方から何本の run を測るか（既定は 5、50 まで）。前の名 `--runs <数>` も当分は受け、`--limit` に替わったことを出して同じに動く（後のバージョンで外す） |
 | `--steps` | step ごとの時間も出す |
 | <a id="probe-save"></a>`--save <file>` | 測った run を、SQLite の DB にも残す。file が無ければ作る。同じ run を何度残しても、行は増えない。取り消された訳（時間の上限で切れたか）は聞かないので、ただの取り消しとして残る |
 | `--app` | GitHub App として認証する。App ID と鍵の file は、`--app-id <App ID>`・`--app-key-file <.pem の file>` か、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` で渡す（`--app` が無ければ、どちらも見ない） |

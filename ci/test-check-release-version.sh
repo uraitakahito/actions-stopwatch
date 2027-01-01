@@ -43,11 +43,11 @@ changelog='# 変えたこと
 
 ## 0.1.0
 
-- 初めの版。'
+- 初めのバージョン。'
 
 repo "$work/good" "$cargo" "$changelog"
-expect "tag と版が同じ" 0 v0.1.0 "$work/good"
-expect "tag の版が違う" 1 v0.1.1 "$work/good"
+expect "tag とバージョンが同じ" 0 v0.1.0 "$work/good"
+expect "tag のバージョンが違う" 1 v0.1.1 "$work/good"
 expect "tag の頭に v が無い" 1 0.1.0 "$work/good"
 expect "tag の後ろに字が足してある" 1 v0.1.0-rc1 "$work/good"
 expect "tag が空" 1 "" "$work/good"
@@ -65,40 +65,44 @@ repo "$work/nosection" "$cargo" '# 変えたこと
 
 ## 0.0.9
 
-- 前の版。'
-expect "CHANGELOG.md にその版の節が無い" 1 v0.1.0 "$work/nosection"
+- 前のバージョン。'
+expect "CHANGELOG.md にそのバージョンの節が無い" 1 v0.1.0 "$work/nosection"
 repo "$work/prefix" "$cargo" '# 変えたこと
 
 ## 0.1.0-rc1
 
-- 前の版。'
+- 前のバージョン。'
 expect "節の名の頭だけが同じ" 1 v0.1.0 "$work/prefix"
 
 repo "$work/leftover" "$cargo" '# 変えたこと
 
-## 次の版（まだ出していない）
+## 次のバージョン（まだ出していない）
 
-- 版に載せ忘れた項。
+- バージョンに載せ忘れた項。
 
 ## 0.1.0
 
-- 初めの版。'
-expect "「次の版」の節が残っている" 1 v0.1.0 "$work/leftover"
+- 初めのバージョン。'
+expect "「次のバージョン」の節が残っている" 1 v0.1.0 "$work/leftover"
 repo "$work/leftover-bare" "$cargo" "$changelog
 
+## 次のバージョン"
+expect "「次のバージョン」の見出しだけが残っている" 1 v0.1.0 "$work/leftover-bare"
+repo "$work/leftover-old" "$cargo" "$changelog
+
 ## 次の版"
-expect "「次の版」の見出しだけが残っている" 1 v0.1.0 "$work/leftover-bare"
+expect "前の字の「次の版」の見出しも、残っていれば当たる" 1 v0.1.0 "$work/leftover-old"
 repo "$work/mention" "$cargo" '# 変えたこと
 
 ## 0.1.0
 
-- 「## 次の版」の節は、出す時に見出しを替える。
-- 次の版で外す。'
-expect "行の頭でない「次の版」の字は見ない" 0 v0.1.0 "$work/mention"
+- 「## 次のバージョン」の節は、出す時に見出しを替える。
+- 次のバージョンで外す。'
+expect "行の頭でない「次のバージョン」の字は見ない" 0 v0.1.0 "$work/mention"
 
 repo "$work/noversion" '[package]
 name = "actions-stopwatch"' "$changelog"
-expect "Cargo.toml に版が無い" 1 v0.1.0 "$work/noversion"
+expect "Cargo.toml にバージョンが無い" 1 v0.1.0 "$work/noversion"
 
 if [ "$fail" -ne 0 ]; then
   echo "check-release-version.sh の試験に落ちた" >&2

@@ -52,10 +52,10 @@ jobs:
         with:
           # 定義を release の tag と比べるため、tag も取る。
           fetch-depth: 0
-      # 生成した code の字の並びを、rust-toolchain.toml の版の rustfmt で整える。
+      # 生成した code の字の並びを、rust-toolchain.toml のバージョンの rustfmt で整える。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-      # cache の key の頭に Smithy の版を入れる（下の restore-keys で、同じ版の cache だけを戻すため）。
-      - name: Smithy の版を読む
+      # cache の key の頭に Smithy のバージョンを入れる（下の restore-keys で、同じバージョンの cache だけを戻すため）。
+      - name: Smithy のバージョンを読む
         id: smithy
         run: |
           version=$(sed -n 's/^SMITHY_VERSION=//p' ci/gen.sh)
@@ -100,7 +100,7 @@ jobs:
         run: |
           mapfile -t contexts <"$RUNNER_TEMP/contexts.txt"
           docker build "${contexts[@]}" --provenance=false --sbom=false -t actions-stopwatch:ci -f Containerfile .
-      - name: gitleaks を入れる（版と checksum を固定）
+      - name: gitleaks を入れる（バージョンと checksum を固定）
         run: |
           curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
@@ -118,9 +118,9 @@ jobs:
       # cargo-deny は cargo metadata で依存を読む。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       # cargo-deny-action は使わない。流すたびに Docker Hub の image から自分を作るので、Docker Hub が断ると
-      # （429）、code と関わりなく落ちる。release の binary を、版と checksum を固定して置く
+      # （429）、code と関わりなく落ちる。release の binary を、バージョンと checksum を固定して置く
       # （上げ方は docs/src/development.md）。取りだけを 3 度まで取り直し、checksum の違いはすぐ落とす。
-      - name: cargo-deny を入れる（版と checksum を固定）
+      - name: cargo-deny を入れる（バージョンと checksum を固定）
         env:
           CARGO_DENY_VERSION: 0.22.0
           CARGO_DENY_SHA256: 98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786

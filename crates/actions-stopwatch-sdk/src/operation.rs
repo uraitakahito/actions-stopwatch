@@ -156,7 +156,7 @@ mod get_health_test {
         );
     }
 
-    /// 状態・版・今の時刻を返す
+    /// 状態・バージョン・今の時刻を返す
     /// Test ID: ActionsStopwatchGetHealthResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]

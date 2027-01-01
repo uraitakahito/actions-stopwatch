@@ -2,7 +2,7 @@
 # ci/docs-build.sh の試験。期待と違えば、その場合を出して exit 1。
 #   - 旗なし: 偽の mdbook を PATH の頭に置き、決めた出力と exit で打つ（mdbook が要らない。CI の job `test` が流す）。
 #   - --with-mdbook: 上に加え、本物の mdbook で、この repo の本の写しを作る（そのまま・include の先が無い・章の file が無い）。
-#     mdbook の版を上げて出力の形が変わった時に、検査が黙って通るようになっていないかを見る（docs.yml と push の前の確かめが流す）。
+#     mdbook のバージョンを上げて出力の形が変わった時に、検査が黙って通るようになっていないかを見る（docs.yml と push の前の確かめが流す）。
 # 使い方: ci/test-docs-build.sh [--with-mdbook]
 set -euo pipefail
 

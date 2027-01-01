@@ -176,7 +176,7 @@ struct ProbeAppArgs {
     app_key_file: Option<PathBuf>,
 }
 
-const RUNS_RENAMED: &str = "--runs は --limit に替わった（このまま動くが、--runs は後の版で外す。これからは --limit を使う）";
+const RUNS_RENAMED: &str = "--runs は --limit に替わった（このまま動くが、--runs は後のバージョンで外す。これからは --limit を使う）";
 
 impl Cli {
     /// 前の名の旗を使った時の知らせ（命令は、そのまま動く）。

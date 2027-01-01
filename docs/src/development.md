@@ -23,9 +23,9 @@
 | 本の作りの検査の試験 | `ci/test-docs-build.sh`（偽の mdbook で、ERROR・WARN の行と exit を見る）。`--with-mdbook` を付けると、本物の mdbook で、この本の写し（そのまま・include の先が無い・章の file が無い）も作る | 偽の mdbook は CI（job は `test`）。`--with-mdbook` は push の前と CI（job は `docs`） |
 | 本の図 | `ci/docs-figures.sh --check`（`docs/src/figures/` の HTML が、元の `docs/figures/` の file の今の中身から描いた物か） | push の前と CI（job は `docs`） |
 | 出した release の DB の移行を替えていないか | `ci/check-migrations.sh`（試験は `ci/test-check-migrations.sh`） | push の前と CI |
-| tag と版・CHANGELOG が合うか（「次の版」の節が残っていないかも） | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
-| 文書に書いた版が `Cargo.toml` の版と同じか | `ci/check-docs-version.sh`（試験は `ci/test-check-docs-version.sh`） | push の前と CI |
-| 元の image の取り直し | `ci/pull-image.sh [--contexts <file>] <file>`（試験は `ci/test-pull-image.sh`。`Containerfile` の元の image は ECR Public（`public.ecr.aws/docker/library/rust`）から取り、取り元の IP の取りの量の上限（login 無しは IP ごとに月 500 GB。GitHub の runner は IP を分け合うので、待っても直らない）で断られたら、`--contexts` の時は同じ digest を mirror.gcr.io（`mirror.gcr.io/library/rust`）から取り、`docker build --build-context` で `FROM` の名をそれに替える。Rust の版を上げたら、mirror.gcr.io にも同じ digest があるかを `docker buildx imagetools inspect mirror.gcr.io/library/rust:<版>-alpine` で見る） | CI と release |
+| tag とバージョン・CHANGELOG が合うか（「次のバージョン」の節が残っていないかも） | `ci/check-release-version.sh <tag>`（試験は `ci/test-check-release-version.sh`） | release（試験は push の前と CI） |
+| 文書に書いたバージョンが `Cargo.toml` のバージョンと同じか | `ci/check-docs-version.sh`（試験は `ci/test-check-docs-version.sh`） | push の前と CI |
+| 元の image の取り直し | `ci/pull-image.sh [--contexts <file>] <file>`（試験は `ci/test-pull-image.sh`。`Containerfile` の元の image は ECR Public（`public.ecr.aws/docker/library/rust`）から取り、取り元の IP の取りの量の上限（login 無しは IP ごとに月 500 GB。GitHub の runner は IP を分け合うので、待っても直らない）で断られたら、`--contexts` の時は同じ digest を mirror.gcr.io（`mirror.gcr.io/library/rust`）から取り、`docker build --build-context` で `FROM` の名をそれに替える。Rust のバージョンを上げたら、mirror.gcr.io にも同じ digest があるかを `docker buildx imagetools inspect mirror.gcr.io/library/rust:<バージョン>-alpine` で見る） | CI と release |
 | 同じ tag の image が無いか | `ci/check-image-absent.sh <image:tag>`（試験は `ci/test-check-image-absent.sh`） | release（試験は push の前と CI） |
 | image の中身と、動くか | `ci/check-image.sh <image>`・`ci/smoke-image.sh <image>`（docker の要る Linux だけ。中身は[release を出す](release.md#image-に入る物)） | CI（job は `image`）と release |
 | 弱点と license | `cargo deny --workspace check advisories licenses` | CI（PR ごとと週に 1 度） |
@@ -34,7 +34,7 @@ push の前に流す物は `.claude/roles/config.jsonc` の `push` の欄に書�
 
 main には、CI の `test`・`model`・`image`・`advisories`・`docs` がみな通らないと merge できない決まり（GitHub の ruleset）がある。job の名を変えるか、PR で飛ぶ workflow にすると、merge が止まる。名を変える時は ruleset も一緒に変える。
 
-job `advisories` の cargo-deny は、release の binary を版と checksum で固定して置く。Dependabot は上げないので、上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。
+job `advisories` の cargo-deny は、release の binary をバージョンと checksum で固定して置く。Dependabot は上げないので、上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。
 
 ## crate
 
@@ -53,11 +53,11 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 
 ## API
 
-定義は `model/model/actions-stopwatch.smithy`（Smithy）。変えたら `ci/gen.sh` を流し、作り直した 2 つの crate も一緒に commit する。生成器の版（`model/smithy-build.json`）を変えた時は、先に `ci/gen.sh --lock` で jar の一覧を作り直す。
+定義は `model/model/actions-stopwatch.smithy`（Smithy）。変えたら `ci/gen.sh` を流し、作り直した 2 つの crate も一緒に commit する。生成器のバージョン（`model/smithy-build.json`）を変えた時は、先に `ci/gen.sh --lock` で jar の一覧を作り直す。
 
 | 操作 | 道 | 中身 |
 |---|---|---|
-| `GetHealth` | `GET /healthz` | 動いているかと、server の版・今の時刻 |
+| `GetHealth` | `GET /healthz` | 動いているかと、server のバージョン・今の時刻 |
 | `PutRepo` | `PUT /api/repos/{owner}/{name}` | 測る repo を足す |
 | `ListRepos` | `GET /api/repos` | 記録のある repo をみな |
 | `RemoveRepo` | `DELETE /api/repos/{owner}/{name}` | 測るのをやめ、その repo の記録もみな消す（戻せない） |

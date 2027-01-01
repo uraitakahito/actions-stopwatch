@@ -87,9 +87,9 @@ g tag v0.2.0-rc.1
 printf 'create table b (id integer, y text);\n' >"$repo/$dir/0002_b.sql"
 expect "rc の tag の後に、rc で足した file を替えた" 0 "$repo"
 printf 'create table a (id integer, x text);\n' >"$repo/$dir/0001_init.sql"
-expect "rc の tag があっても、出した版の file は替えられない" 1 "$repo"
+expect "rc の tag があっても、出したバージョンの file は替えられない" 1 "$repo"
 
-# 版の並びは数で見る（v0.10.0 は v0.9.0 より後）。
+# バージョンの並びは数で見る（v0.10.0 は v0.9.0 より後）。
 new_repo order
 g tag v0.9.0
 printf 'create table b (id integer);\n' >"$repo/$dir/0002_b.sql"

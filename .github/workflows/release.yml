@@ -1,14 +1,14 @@
 name: release
-# tag（v<版>）を打つと、image を作り、確かめてから、ghcr.io に置き、release を書く。
+# tag（v<バージョン>）を打つと、image を作り、確かめてから、ghcr.io に置き、release を書く。
 #
 # image は public になる。だから、確かめ（check）と置く（push）を別の job にし、
-#   - check: 書き込みの権限を持たない。tag と版・image の build・中身の一覧・設定・秘密の走査・動くかを見て、image を file にして渡す
+#   - check: 書き込みの権限を持たない。tag とバージョン・image の build・中身の一覧・設定・秘密の走査・動くかを見て、image を file にして渡す
 #   - push: check が通った時だけ動く。渡された file（確かめたその image）を、作り直さずに置き、release に digest と中身の一覧を書く
 #   - docs: push が通った時だけ、docs の workflow（docs.yml）を呼び、本を GitHub Pages に出す
-# とする。確かめが 1 つでも落ちれば、push は動かず、何も外に出ない（本も、出ていない版を指す物は出さない）。image は手で出さない（docs/src/release.md の「release を出す」）。
+# とする。確かめが 1 つでも落ちれば、push は動かず、何も外に出ない（本も、出ていないバージョンを指す物は出さない）。image は手で出さない（docs/src/release.md の「release を出す」）。
 # CLI（actions-stopwatch）は image に入れず、release に file も付けない（手元で cargo install する。docs/src/run.md の「CLI を入れる」）。
 #
-# どの tag も Containerfile で作り、空の image の中で動くかを見る。tag に「-rc.」の付く物（v<版>-rc.<n>）は、GitHub の pre-release にする。
+# どの tag も Containerfile で作り、空の image の中で動くかを見る。tag に「-rc.」の付く物（v<バージョン>-rc.<n>）は、GitHub の pre-release にする。
 on:
   push:
     tags: ["v*"]
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: tag が Cargo.toml の版と CHANGELOG.md の節に合い、main の上にあるか
+      - name: tag が Cargo.toml のバージョンと CHANGELOG.md の節に合い、main の上にあるか
         run: |
           ci/check-release-version.sh "$GITHUB_REF_NAME"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag が main の上に無い" >&2; exit 1; }
@@ -49,7 +49,7 @@ jobs:
             --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             .
-      - name: gitleaks を入れる（版と checksum を固定）
+      - name: gitleaks を入れる（バージョンと checksum を固定）
         run: |
           curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
@@ -128,7 +128,7 @@ jobs:
             echo "digest: \`$DIGEST\`"
             echo
             case "$GITHUB_REF_NAME" in
-              *-rc.*) echo "rc: 次の版の候補（pre-release）。"; echo ;;
+              *-rc.*) echo "rc: 次のバージョンの候補（pre-release）。"; echo ;;
             esac
             echo "変えたことは [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)。動かし方は [動かす](https://uraitakahito.github.io/actions-stopwatch/run.html)。"
             echo
@@ -140,7 +140,7 @@ jobs:
           case "$GITHUB_REF_NAME" in *-rc.*) prerelease=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag "${prerelease[@]}"
   docs:
-    # 本（run.md の「動かす」の版）は、image を置き release を書けた時だけ出す。push が落ちれば呼ばない。
+    # 本（run.md の「動かす」のバージョン）は、image を置き release を書けた時だけ出す。push が落ちれば呼ばない。
     # 呼ばれる側の job deploy が pages・id-token を使うので、ここで渡す（呼ばれる側は、ここで渡した物より広くはなれない）。
     needs: push
     permissions:
