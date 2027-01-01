@@ -64,6 +64,17 @@ impl Api {
             .collect())
     }
 
+    /// 記録のある repo の名（測っていない物も）。
+    pub async fn registered(&self) -> Result<Vec<String>, String> {
+        let answer = self.client.list_repos().send().await;
+        let answer = answer.map_err(|e| self.describe(&e))?;
+        Ok(answer
+            .repos()
+            .iter()
+            .map(|repo| repo.name().to_owned())
+            .collect())
+    }
+
     pub async fn remove_repo(&self, repo: &RepoName) -> Result<String, String> {
         let remove = self.client.remove_repo();
         let answer = remove.owner(repo.owner()).name(repo.name()).send().await;

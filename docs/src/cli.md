@@ -56,8 +56,29 @@ octo/other  一覧はまだ取れていない  続けて 2 回取れなかった
 | `repo add <owner>/<name>` | 測る repo を足す。もう足してあれば、何も変わらない |
 | `repo list` | 記録のある repo を並べる |
 | `repo remove <owner>/<name> --yes` | 測るのをやめ、**その repo の記録もみな消す（戻せない）**。`--yes` が無ければ、何もせずに終わる |
+| `repo sync --active <期間> [--dry-run]` | [GitHub App](github-app.md) を入れた repo のうち、期間（`1h`・`24h`・`7d`・`30d`）の内に run のあった物を足す。測っている repo は飛ばし、外しはしない。`--dry-run` なら、足す repo を出すだけ |
 
-収集は、足した repo を数秒で見つけて読み始めます。残すのは、足す 1 日前より後に始まった run です。
+収集は、足した repo を数秒で見つけて読み始めます。残すのは、足す 1 日前より後に始まった run です。`repo sync --active 30d` で足しても、30 日分の run が残るわけではありません。
+
+### run のあった repo をまとめて足す
+
+```sh
+cargo run -- repo sync --active 24h --dry-run \
+  --app-id <App ID> --app-key-file <.pem の file>
+```
+
+```text
+足す予定  octo/hello  最後の run 12-16 23:00:00
+読めない  octo/other  GitHub が 404 を返した: /repos/octo/other/actions/runs?per_page=1
+足す予定 1・登録済み 3・期間の外 12・読めない 1（--dry-run なので足していない）
+```
+
+App ID と鍵の file は、環境変数 `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` でも渡せます（[`check-app`](github-app.md) と同じ）。
+
+- 見るのは、App を入れた repo だけです。App を入れていない repo は、run があっても出ません。App を入れる所を「All repositories」にすると、これから作る repo も見ます（[GitHub App を用意する](github-app.md)）。
+- 測っていない repo ごとに、いちばん新しい run を 1 本だけ GitHub に聞き、その run の作られた時か始まった時（再実行した時）が期間の内なら足します。新しい run の無い repo で、古い run だけを再実行した物は拾えません。
+- repo 1 つに 1 回、順に聞きます。App を入れた repo が多いと、その数だけ GitHub の回数を使います（収集とは別に数えます）。GitHub に待てと言われたら、残りは聞かずに止まり、失敗で終わります。
+- 読めない repo があってもほかは続け、終わりに失敗で終わります。
 
 ## server の所
 
