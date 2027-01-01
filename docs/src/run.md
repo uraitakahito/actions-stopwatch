@@ -61,19 +61,19 @@ server が受けるのは、`Host` が `127.0.0.1`・`localhost` の要求だけ
 先に [GitHub App](github-app.md) を用意し、`.pem` だけを置いた folder を作ります（folder ごと container に見えるので、ほかの物を置きません）。
 
 ```sh
-docker image pull ghcr.io/uraitakahito/actions-stopwatch:v0.4.0
-docker image inspect --format '{{json .RepoDigests}}' ghcr.io/uraitakahito/actions-stopwatch:v0.4.0   # release の digest と同じか（Apple Container は下の命令）
+docker image pull ghcr.io/uraitakahito/actions-stopwatch:v0.5.0
+docker image inspect --format '{{json .RepoDigests}}' ghcr.io/uraitakahito/actions-stopwatch:v0.5.0   # release の digest と同じか（Apple Container は下の命令）
 docker volume create actions-stopwatch-data-v1
 docker run -d --name actions-stopwatch.box -p 127.0.0.1:8809:8809 \
   -v actions-stopwatch-data-v1:/data -v "<鍵の folder>:/keys:ro" \
   -e ACTIONS_STOPWATCH_APP_ID=<App ID> -e ACTIONS_STOPWATCH_APP_KEY_FILE=/keys/<.pem の file の名> \
-  -m 512M --cpus 1 ghcr.io/uraitakahito/actions-stopwatch:v0.4.0
+  -m 512M --cpus 1 ghcr.io/uraitakahito/actions-stopwatch:v0.5.0
 ```
 
 Apple Container では、digest は次の命令で見ます。`container image list` に出る digest は、Apple Container が付ける別の値です。release の digest は、`container image inspect` の `variants` の中に出ます。
 
 ```sh
-container image inspect ghcr.io/uraitakahito/actions-stopwatch:v0.4.0 | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
+container image inspect ghcr.io/uraitakahito/actions-stopwatch:v0.5.0 | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
 ```
 
 - volume を作るのは初めての時だけです。
