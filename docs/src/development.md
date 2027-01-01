@@ -67,7 +67,7 @@ job `advisories` の cargo-deny は、release の binary を版と checksum で�
 | `GetCollectorState` | `GET /api/collector` | 収集の今の状態と訳、repo ごとの一覧の取れ具合 |
 | `ListCollectorEvents` | `GET /api/collector/events` | 収集の状態が変わった所を、新しい順に |
 
-試みには、どこまで分かっているかも付く。`seenAt` は GitHub から最後に受け取った時刻で、終わっていない試みの区間も、ここまでとして数える（今までではないので、ふだんは収集の間（既定は 2 分）ほど遅れる）。収集が止まっていた間の試みは、期間の引き（`ListRunTimelines`）には出続けるので、絵にする側は `seenAt` で切る。`jobsKnown` が `false` なら、区間が空でも job が無いとは限らない。
+試みには、どこまで分かっているかも付く。`seenAt` は GitHub から最後に受け取った時刻で、終わっていない試みの区間も、ここまでとして数える（今までではないので、ふだんは収集の間（動いている repo は既定 2 分、静かな repo は既定 15 分）ほど遅れる）。収集が止まっていた間の試みは、期間の引き（`ListRunTimelines`）には出続けるので、絵にする側は `seenAt` で切る。`jobsKnown` が `false` なら、区間が空でも job が無いとは限らない。
 
 時刻は RFC 3339。GitHub の `status`・`conclusion` は enum にせず字で返す（GitHub が語を足しても、読む側が壊れない）。
 
@@ -82,8 +82,9 @@ server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必
 | `ACTIONS_STOPWATCH_DB` | DB の path（必ず渡す） |
 | `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` | GitHub App の番号と、秘密鍵の file。認証が通らなくなると file を読み直すので、鍵は置き替えるだけでよい |
 | `ACTIONS_STOPWATCH_TOKEN` | App の代わりに使う token（手元の試し用）。App の 2 つと一緒には渡せない。値を環境変数で渡すので、子の process や container の設定に写りやすい。公開でない repo を測り続けるのには使わず、App を使う |
-| `ACTIONS_STOPWATCH_INTERVAL` | repo ごとに一覧を聞く間の秒数（10〜3600。既定は 120）。測る repo が多く、一覧だけで 1 時間の窓の半分を越えると、記録に警告が出る |
-| `ACTIONS_STOPWATCH_CALLS` | 下の 4 つの窓の回数（既定は `5,20,120,500`） |
+| `ACTIONS_STOPWATCH_INTERVAL` | 動いている repo（始まりから 1 日の内の試みが、1 時間の内に始まったか終わったか、まだ終わっていない repo）の一覧を聞く間の秒数（10〜3600。既定は 120） |
+| `ACTIONS_STOPWATCH_IDLE_INTERVAL` | 静かな repo の一覧を聞く間の秒数（10〜3600。既定は 900。`ACTIONS_STOPWATCH_INTERVAL` より短くできない）。静かな repo の新しい run は、この間ほど遅れて見つかり、その後は動いている repo として聞く |
+| `ACTIONS_STOPWATCH_CALLS` | 下の 4 つの窓の回数（既定は `10,40,350,2000`）。測る repo が多く、一覧だけでどれかの窓の半分を越えると、記録に警告が出る（前に動いていた repo と、新しく足した repo を、動いているとして見積もる） |
 
 聞く順は、一覧 → 試み → job → 注記。要求は 1 つずつ送り、何を取り終えたかは DB に残すので、いつ止めても、次に起きた時に続きから取る。
 
@@ -111,7 +112,7 @@ server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必
 
 ## GitHub に聞く間
 
-要求は 1 つずつ送り、送る前に 4 つの窓をみな見る: 10 秒に 5 回・1 分に 20 回・10 分に 120 回・1 時間に 500 回。変わっていなかった答え（304）も 1 回と数える。`probe` は認証も DB も無しで動くので、窓を通さない。
+要求は 1 つずつ送り、送る前に 4 つの窓を全て見る: 既定は 10 秒に 10 回・1 分に 40 回・10 分に 350 回・1 時間に 2000 回（`ACTIONS_STOPWATCH_CALLS` で替えられる。1 時間の 2000 回は、GitHub が App に許す 5000 回の 4 割）。変わっていなかった答え（304）も 1 回と数える。`probe` は認証も DB も無しで動くので、窓を通さない。
 
 GitHub の答えでも待つ。
 
