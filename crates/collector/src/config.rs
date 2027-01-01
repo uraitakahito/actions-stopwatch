@@ -15,9 +15,11 @@ const APP_KEY_FILE: &str = "ACTIONS_STOPWATCH_APP_KEY_FILE";
 const TOKEN: &str = "ACTIONS_STOPWATCH_TOKEN";
 const CALLS: &str = "ACTIONS_STOPWATCH_CALLS";
 const INTERVAL: &str = "ACTIONS_STOPWATCH_INTERVAL";
+const IDLE_INTERVAL: &str = "ACTIONS_STOPWATCH_IDLE_INTERVAL";
 
 const GITHUB: &str = "https://api.github.com";
 const DEFAULT_INTERVAL: Duration = Duration::minutes(2);
+const DEFAULT_IDLE_INTERVAL: Duration = Duration::minutes(15);
 /// 一覧を聞く間。1 時間より空けると、その間に流し直された run を落としうる。
 const INTERVALS: std::ops::RangeInclusive<i64> = 10..=3600;
 /// GitHub が App に許す、1 時間の数。
@@ -28,7 +30,10 @@ pub struct Config {
     pub db: PathBuf,
     pub credentials: Credentials,
     pub windows: [Window; 4],
+    /// 動いている repo（1 時間の内に試みが動いた repo）の一覧を聞く間。
     pub interval: Duration,
+    /// 静かな repo の一覧を聞く間。`interval` より短くしない。
+    pub idle_interval: Duration,
     /// GitHub の API の頭。
     pub github: String,
 }
@@ -100,11 +105,23 @@ impl Config {
                 )));
             }
         };
+        let busy =
+            text(INTERVAL)?.map_or(Ok(DEFAULT_INTERVAL), |text| interval(INTERVAL, &text))?;
+        let idle = match text(IDLE_INTERVAL)? {
+            Some(text) => interval(IDLE_INTERVAL, &text)?,
+            None => DEFAULT_IDLE_INTERVAL.max(busy),
+        };
+        if idle < busy {
+            return Err(Invalid(format!(
+                "{IDLE_INTERVAL} は {INTERVAL} より短くしない"
+            )));
+        }
         Ok(Self {
             db: db.into(),
             credentials,
             windows: text(CALLS)?.map_or(Ok(WINDOWS), |calls| windows(&calls))?,
-            interval: text(INTERVAL)?.map_or(Ok(DEFAULT_INTERVAL), |text| interval(&text))?,
+            interval: busy,
+            idle_interval: idle,
             github: GITHUB.to_owned(),
         })
     }
@@ -132,11 +149,11 @@ fn windows(text: &str) -> Result<[Window; 4], Invalid> {
     Ok(windows)
 }
 
-fn interval(text: &str) -> Result<Duration, Invalid> {
+fn interval(name: &str, text: &str) -> Result<Duration, Invalid> {
     match text.trim().parse() {
         Ok(seconds) if INTERVALS.contains(&seconds) => Ok(Duration::seconds(seconds)),
         _ => Err(Invalid(format!(
-            "{INTERVAL} は、一覧を聞く間を秒で渡す（{} から {} まで）",
+            "{name} は、一覧を聞く間を秒で渡す（{} から {} まで）",
             INTERVALS.start(),
             INTERVALS.end()
         ))),
@@ -169,6 +186,7 @@ mod tests {
         ));
         assert_eq!(config.windows, WINDOWS);
         assert_eq!(config.interval, DEFAULT_INTERVAL);
+        assert_eq!(config.idle_interval, DEFAULT_IDLE_INTERVAL);
 
         let config = read(&[(DB, "db"), (TOKEN, "ghs_x"), (APP_ID, "")]).unwrap();
         assert!(matches!(config.credentials, Credentials::Token(_)));
@@ -195,12 +213,19 @@ mod tests {
         assert_eq!(with(INTERVAL, "60").unwrap().interval, Duration::MINUTE);
         for text in ["9", "3601", "1m", "-60"] {
             assert!(with(INTERVAL, text).is_err(), "{text}");
+            assert!(with(IDLE_INTERVAL, text).is_err(), "{text}");
         }
+        let idle =
+            |vars: &[(&str, &str)]| read(&[&APP[..], vars].concat()).map(|c| c.idle_interval);
+        assert_eq!(idle(&[(IDLE_INTERVAL, "600")]), Ok(Duration::minutes(10)));
+        // 渡さなければ 15 分。動いている repo の間より短くはしない。
+        assert_eq!(idle(&[(INTERVAL, "1800")]), Ok(Duration::minutes(30)));
+        assert!(idle(&[(INTERVAL, "600"), (IDLE_INTERVAL, "300")]).is_err());
     }
 
     #[test]
     fn errors_do_not_repeat_the_value() {
-        for name in [APP_ID, CALLS, INTERVAL] {
+        for name in [APP_ID, CALLS, INTERVAL, IDLE_INTERVAL] {
             let error = with(name, "ghs_secret").unwrap_err().to_string();
             assert!(error.contains(name) && !error.contains("ghs_secret"));
         }

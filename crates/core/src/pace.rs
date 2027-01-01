@@ -9,12 +9,15 @@ pub struct Window {
     pub calls: usize,
 }
 
-/// 初めの値。みなが許す時だけ送る。
+/// 初めの値。全ての窓が許す時だけ送る。1 時間の 2000 回は、GitHub が App に許す 5000 回の 4 割。どの窓も
+/// 決めた数まで使えるよう、短い窓を長い窓よりゆるくする（10 分の 350 回を 6 つ並べると、1 時間の数を越える）。
+/// 動いている repo を 2 分ごと、静かな repo を 15 分ごとに読んで 60 repo ほどを測っても、一覧と job で
+/// 急がない要求の分（窓ごとに 7 割）に収まる。
 pub const WINDOWS: [Window; 4] = [
-    window(10, 5),
-    window(60, 20),
-    window(600, 120),
-    window(3600, 500),
+    window(10, 10),
+    window(60, 40),
+    window(600, 350),
+    window(3600, 2000),
 ];
 
 const fn window(seconds: i64, calls: usize) -> Window {
@@ -160,6 +163,14 @@ mod tests {
         Duration::seconds(n)
     }
 
+    /// 数を数えやすい小さな窓（0.4.0 までの初めの値）。
+    const SMALL: [Window; 4] = [
+        window(10, 5),
+        window(60, 20),
+        window(600, 120),
+        window(3600, 500),
+    ];
+
     /// 送れるだけ送り続けても、どの窓の中の数も、決めた数を越えない。
     #[test]
     fn never_exceeds_any_window() {
@@ -192,10 +203,10 @@ mod tests {
     fn spare_runs_out_before_the_window_does() {
         // 10 秒の窓は 5 件。3 件で、急がない物は止まる。
         let sent = [NOW, NOW, NOW];
-        assert!(has_spare(&WINDOWS, &sent[..2], NOW + seconds(1)));
-        assert!(!has_spare(&WINDOWS, &sent, NOW + seconds(1)));
-        assert_eq!(window_wait(&WINDOWS, &sent, NOW + seconds(1)), None);
-        assert!(has_spare(&WINDOWS, &sent, NOW + seconds(10)));
+        assert!(has_spare(&SMALL, &sent[..2], NOW + seconds(1)));
+        assert!(!has_spare(&SMALL, &sent, NOW + seconds(1)));
+        assert_eq!(window_wait(&SMALL, &sent, NOW + seconds(1)), None);
+        assert!(has_spare(&SMALL, &sent, NOW + seconds(10)));
         // 1 件しか通さない窓でも、空いていれば送る。
         let narrow = [window(10, 1)];
         assert!(has_spare(&narrow, &[], NOW));
@@ -207,7 +218,7 @@ mod tests {
         // 10 秒の窓（5 件）と、1 分の窓（20 件）の両方が閉じている。
         let sent: Vec<_> = (0..20).map(|n| NOW + seconds(n)).collect();
         assert_eq!(
-            window_wait(&WINDOWS, &sent, NOW + seconds(20)),
+            window_wait(&SMALL, &sent, NOW + seconds(20)),
             Some(Wait {
                 until: NOW + seconds(60),
                 reason: WaitReason::Window(seconds(60)),

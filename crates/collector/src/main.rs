@@ -38,10 +38,11 @@ async fn collect() -> Result<(), Box<dyn std::error::Error>> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     let store = Store::open(&config.db).await?;
     tracing::info!(
-        "actions-stopwatch-collector {} db={} interval={}",
+        "actions-stopwatch-collector {} db={} interval={} idle_interval={}",
         env!("CARGO_PKG_VERSION"),
         config.db.display(),
         config.interval,
+        config.idle_interval,
     );
     let collector = Collector::new(config, store.clone(), Arc::new(OffsetDateTime::now_utc));
     // どこで止めても、取り終えた所までは DB に残っている。

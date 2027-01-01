@@ -234,11 +234,17 @@ impl World {
     }
 
     fn collector_as(&self, credentials: Credentials) -> Collector {
+        self.collector_with(credentials, 2 * MINUTE)
+    }
+
+    /// 静かな repo の一覧を `idle` ごとに聞く収集（動いている repo は 2 分ごと）。
+    fn collector_with(&self, credentials: Credentials, idle: Duration) -> Collector {
         let config = Config {
             db: self.dir.path().join("a.db"),
             credentials,
             windows: WINDOWS,
             interval: 2 * MINUTE,
+            idle_interval: idle,
             github: self.fake.base.clone(),
         };
         let now = self.now.clone();
@@ -748,4 +754,27 @@ async fn lists_that_did_not_reach_github_are_counted_every_third_time() {
     }
     assert_eq!(world.failures().await.0, 1);
     assert_eq!(world.marks().await, (0, 1));
+}
+
+#[tokio::test]
+async fn a_quiet_repo_is_listed_less_often_until_a_run_moves() {
+    let world = World::new().await;
+    world.hub().passed(1, START - 3 * Duration::HOUR);
+    let mut collector = world.collector_with(Credentials::Token(Secret::new("ghs_x")), 15 * MINUTE);
+    let lists = || world.asked("/actions/runs?per_page=100&page=1");
+    world.drive(&mut collector, MINUTE).await;
+    assert_eq!(lists(), 1);
+    // 1 時間の内に動いた試みが無いので、次は 15 分後。
+    world.drive(&mut collector, 13 * MINUTE).await;
+    assert_eq!(lists(), 1);
+    world.drive(&mut collector, 2 * MINUTE).await;
+    assert_eq!(lists(), 2);
+
+    // run が動くと、見つけた次から 2 分ごと。
+    world.hub().passed(2, world.now());
+    world.drive(&mut collector, 15 * MINUTE).await;
+    assert_eq!(world.kept(2).await, [(1, PASSED)]);
+    let found = lists();
+    world.drive(&mut collector, 5 * MINUTE).await;
+    assert_eq!(lists(), found + 2);
 }

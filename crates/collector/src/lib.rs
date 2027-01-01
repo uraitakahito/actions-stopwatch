@@ -13,7 +13,7 @@ use std::time::Duration as Sleep;
 
 use actions_stopwatch_core::cancel::CancelReason;
 use actions_stopwatch_core::collector::{Pause, Reason};
-use actions_stopwatch_core::pace::backoff;
+use actions_stopwatch_core::pace::{Window, backoff};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{self, Job};
@@ -27,6 +27,11 @@ const OVERLAP: Duration = Duration::minutes(10);
 /// 流し直した run は、一覧では初めに作られた所に並ぶ。起きた時と 1 時間に 1 度は、ここまで遡って見る。
 const REVIEW_EVERY: Duration = Duration::hours(1);
 const REVIEW_BACK: Duration = Duration::days(1);
+/// この間に試みが動いた repo は、一覧を `interval` ごとに聞く。ほかは `idle_interval` ごと。
+const ACTIVE_FOR: Duration = Duration::hours(1);
+/// 終わっていない試みで動いているとみなすのは、始まりからこの間だけ（終わりが届かないまま残った試みで、
+/// 静かな repo を聞き続けない）。
+const OPEN_FOR: Duration = Duration::days(1);
 /// 届かない・認証が通らない間の、聞き直しの間の上限。
 const LONGEST_HOLD: Duration = Duration::minutes(10);
 /// 同じ物でこれだけ続けて届かなければ、その物のせいかもしれないので、後ろに回す。
@@ -73,6 +78,8 @@ struct FirstPage {
 struct Known {
     first: FirstPage,
     reviewed_at: Option<OffsetDateTime>,
+    /// 前に一覧を取り終えた時、動いていたか。
+    active: bool,
 }
 
 pub struct Collector {
@@ -314,9 +321,22 @@ impl Collector {
         Ok(())
     }
 
-    /// 一覧を終わりまで見た。取れた印は、今の試みの要求に付ける。
+    /// 一覧を終わりまで見た。取れた印は、今の試みの要求に付ける。次に聞くのは、repo が動いていれば
+    /// `interval` 後、静かなら `idle_interval` 後。動いたかは DB で見る（一覧が変わらなかった回は、
+    /// 答えに run が無いため）。
     async fn listed(&mut self, walk: Walk) -> Result<(), Error> {
-        let next = (self.clock)() + self.config.interval;
+        let now = (self.clock)();
+        let active = self
+            .store
+            .active(&walk.due.repo, now - ACTIVE_FOR, now - OPEN_FOR)
+            .await
+            .map_err(Error::Store)?;
+        let every = if active {
+            self.config.interval
+        } else {
+            self.config.idle_interval
+        };
+        let next = now + every;
         let call = self.list_call.take();
         let marked = self
             .store
@@ -331,6 +351,7 @@ impl Collector {
         }
         let known = self.known.entry(walk.due.repo).or_default();
         known.first = walk.first;
+        known.active = active;
         if walk.review {
             known.reviewed_at = Some(walk.started);
         }
@@ -527,15 +548,16 @@ impl Collector {
         }
     }
 
-    /// 一覧だけで窓の半分を越えるなら、知らせる。残りで job を聞くので、run の多い日に追いつかなくなる。
+    /// 一覧だけで、どれかの窓の半分を越えるなら、知らせる。残りで job を聞くので、run の多い日に
+    /// 追いつかなくなる。前に動いていた repo と、これから聞く repo は動いている、として見積もる。
     fn warn_of_the_lists(&self) {
-        let repos = self.known.len() + 1;
-        let window = self.config.windows[3];
-        let every = self.config.interval.whole_seconds().max(1);
-        let lists = repos as i64 * window.length.whole_seconds() / every;
-        if lists * 2 > window.calls as i64 {
+        let busy = self.known.values().filter(|known| known.active).count() + 1;
+        let idle = self.known.len() + 1 - busy;
+        if let Some((lists, window)) = crowded(&self.config, busy, idle) {
             tracing::warn!(
-                "一覧だけで 1 時間に {lists} 回聞く（上限は {} 回）。ACTIONS_STOPWATCH_INTERVAL を長くする",
+                "一覧だけで 1 時間に {lists} 回ほど聞き、{} 秒の窓（{} 回）の半分を越える。\
+                 ACTIONS_STOPWATCH_INTERVAL・ACTIONS_STOPWATCH_IDLE_INTERVAL を長くするか、ACTIONS_STOPWATCH_CALLS を上げる",
+                window.length.whole_seconds(),
                 window.calls
             );
         }
@@ -552,6 +574,20 @@ impl Collector {
     }
 }
 
+/// 動いている repo `busy` と静かな repo `idle` の一覧で、1 時間に聞く数と、その数が半分を越える窓。
+fn crowded(config: &Config, busy: usize, idle: usize) -> Option<(i64, Window)> {
+    let per_hour = |count: usize, every: Duration| {
+        count as i64 * Duration::HOUR.whole_seconds() / every.whole_seconds().max(1)
+    };
+    let lists = per_hour(busy, config.interval) + per_hour(idle, config.idle_interval);
+    let hour = Duration::HOUR.whole_seconds();
+    config
+        .windows
+        .into_iter()
+        .find(|window| lists * window.length.whole_seconds() * 2 > window.calls as i64 * hour)
+        .map(|window| (lists, window))
+}
+
 /// 読めずに飛ばした物を、記録に残す。
 fn skipped(what: &str, unreadable: &[Unreadable]) {
     if let Some(Unreadable { id, error }) = unreadable.first() {
@@ -566,4 +602,45 @@ fn moved(repo: &RepoName, runs: &[Run]) -> Option<RepoName> {
     let name = &runs.first()?.repository.as_ref()?.full_name;
     let same = name.eq_ignore_ascii_case(&repo.to_string());
     (!same).then(|| name.parse().ok()).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actions_stopwatch_core::pace::WINDOWS;
+    use actions_stopwatch_github::auth::Secret;
+
+    fn config(windows: [Window; 4]) -> Config {
+        Config {
+            db: "db".into(),
+            credentials: config::Credentials::Token(Secret::new("ghs_x")),
+            windows,
+            interval: Duration::minutes(2),
+            idle_interval: Duration::minutes(15),
+            github: String::new(),
+        }
+    }
+
+    #[test]
+    fn warns_when_the_lists_take_half_of_a_window() {
+        let config = config(WINDOWS);
+        // 動いている 17 と静かな 44 で 686 回。どの窓の半分にも届かない。
+        assert_eq!(crowded(&config, 17, 44), None);
+        // みな動いていれば 1830 回で、10 秒の窓（10 回）の半分を越える。
+        let (lists, window) = crowded(&config, 61, 0).unwrap();
+        assert_eq!((lists, window.length), (1830, Duration::seconds(10)));
+
+        // 0.4.0 の窓では、2 分ごとの 9 repo（270 回）で 1 時間の窓（500 回）の半分を越える。
+        let mut small = WINDOWS;
+        for (window, calls) in small.iter_mut().zip([5, 20, 120, 500]) {
+            window.calls = calls;
+        }
+        let config = Config {
+            windows: small,
+            ..config
+        };
+        assert_eq!(crowded(&config, 8, 0), None);
+        let (lists, window) = crowded(&config, 9, 0).unwrap();
+        assert_eq!((lists, window.length), (270, Duration::HOUR));
+    }
 }

@@ -79,6 +79,29 @@ impl Store {
         Ok(fetch(&mut db, latest_query(repo, after, limit)).await?)
     }
 
+    /// `since` 以後に始まったか終わった試みか、`open_since` 以後に始まってまだ終わっていない試みが、
+    /// repo に残っているか。収集が止まった間に終わった試みは、終わりが届かないまま残りうるので、
+    /// 終わっていない試みは `open_since` で区切る。
+    pub async fn active(
+        &self,
+        repo: &RepoName,
+        since: OffsetDateTime,
+        open_since: OffsetDateTime,
+    ) -> Result<bool, Error> {
+        let mut db = self.pool.acquire().await?;
+        let active: bool = sqlx::query_scalar(
+            "select exists(select 1 from attempts join repos on repos.id = attempts.repo
+               where repos.name = ?1
+                 and (started_at >= ?2 or ended_at >= ?2 or (ended_at is null and started_at >= ?3)))",
+        )
+        .bind(repo.to_string())
+        .bind(seconds(since))
+        .bind(seconds(open_since))
+        .fetch_one(&mut *db)
+        .await?;
+        Ok(active)
+    }
+
     /// 期間（`from` 以後、`to` より前）に重なる試みを、始まりの順に `limit` まで。job も付ける（step は付けない）。
     ///
     /// 終わっていない試みは、今も続いている物として見る。

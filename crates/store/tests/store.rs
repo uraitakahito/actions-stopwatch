@@ -2,7 +2,7 @@
 use std::path::Path;
 use std::process::{Child, Command};
 
-use actions_stopwatch_core::pace::{Limit, Reply};
+use actions_stopwatch_core::pace::{Limit, Reply, WINDOWS};
 use actions_stopwatch_core::repo::RepoName;
 use actions_stopwatch_core::run::Attempt;
 use actions_stopwatch_core::timing::{Conclusion, Job, Status, Step};
@@ -230,12 +230,13 @@ async fn calls_asked_at_once_do_not_pass_the_window_together() {
         Store::open(&db).await.unwrap(),
         Store::open(&db).await.unwrap(),
     );
+    // 10 秒の窓の数の倍を、2 つから同時に頼む。
     let mut admitted = 0;
-    for _ in 0..4 {
+    for _ in 0..WINDOWS[0].calls {
         let (x, y) = tokio::join!(a.admit_call(START), b.admit_call(START));
         admitted += usize::from(x.unwrap().is_ok()) + usize::from(y.unwrap().is_ok());
     }
-    assert_eq!(admitted, 5);
+    assert_eq!(admitted, WINDOWS[0].calls);
 }
 
 #[tokio::test]
@@ -382,6 +383,42 @@ async fn pages_join_without_a_gap_or_a_repeat() {
     }
     assert_eq!(forward, [1, 2, 3, 4, 5]);
     assert_eq!(backward, [5, 4, 3, 2, 1]);
+}
+
+#[tokio::test]
+async fn a_repo_is_active_while_its_attempts_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db")).await.unwrap();
+    // 10 分で終わった試みと、終わりが届かないままの試み。
+    save_runs(
+        &store,
+        &[
+            (Duration::ZERO, Some(Duration::minutes(10))),
+            (Duration::ZERO, None),
+        ],
+    )
+    .await;
+    let active = async |repo: &RepoName, now: OffsetDateTime| {
+        let (since, open_since) = (now - Duration::hours(1), now - Duration::days(1));
+        store.active(repo, since, open_since).await.unwrap()
+    };
+    let other: RepoName = "octo/other".parse().unwrap();
+    // 1 時間の内に終わった。
+    assert!(active(&repo(), START + Duration::minutes(30)).await);
+    assert!(!active(&other, START + Duration::minutes(30)).await);
+    // 終わっていない試みは、始まりから 1 日の内だけ数える。
+    assert!(active(&repo(), START + Duration::hours(5)).await);
+    let later = START + Duration::hours(30);
+    assert!(!active(&repo(), later).await);
+    // 1 時間の内に始まった。
+    let attempt = Attempt {
+        run_id: 3,
+        started_at: later - Duration::minutes(20),
+        updated_at: later - Duration::minutes(19),
+        ..attempt(1)
+    };
+    store.save(&repo(), &attempt, &[], later).await.unwrap();
+    assert!(active(&"Octo/Hello".parse().unwrap(), later).await);
 }
 
 #[tokio::test]
