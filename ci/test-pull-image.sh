@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci/pull-image.sh の試験。偽の docker を PATH の頭に置き、取れる・途中で落ちる・止まる・在らない、の形で打つ。
-# 網にも本物の docker にも触らない。期待と違えば、その場合を出して exit 1。CI の job `test` が流す。
+# 偽の sleep と date も置き、時計を作り物にする（下）。網にも本物の docker にも触らない。期待と違えば、その場合を出して exit 1。CI の job `test` が流す。
 # 使い方: ci/test-pull-image.sh
 set -euo pipefail
 
@@ -13,6 +13,7 @@ fail=0
 
 # 偽の docker: `docker pull <ref>` の回ごとに、$FAKE_PLAN の file の次の行のとおりに振る舞い、打たれた引数を calls.txt に書く。
 #   ok = 取れる・hang = 答えずに止まる・stuck = 止まり、終われの合図（TERM）も聞かない・ほかの字 = その字を誤りに出して 1 で終わる。行が尽きたら ok。
+#   止まる形は本物の sleep で止まる（1 回の取りを切る timeout は、本物の時計で切るため）。
 mkdir "$work/bin"
 cat >"$work/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
@@ -20,12 +21,26 @@ echo "$*" >>"$FAKE_DIR/calls.txt"
 step=$(sed -n "$(grep -c '' "$FAKE_DIR/calls.txt")p" "$FAKE_DIR/plan.txt")
 case "${step:-ok}" in
   ok) echo "Status: Downloaded newer image" ;;
-  hang) exec sleep 30 ;;
-  stuck) trap '' TERM; exec sleep 30 ;;
+  hang) exec "$REAL_SLEEP" 30 ;;
+  stuck) trap '' TERM; exec "$REAL_SLEEP" 30 ;;
   *) echo "$step" >&2; exit 1 ;;
 esac
 FAKE
-chmod +x "$work/bin/docker"
+# 作り物の時計: script は長さを date +%s で数え、待ちを sleep でする。偽の sleep は待たずに clock.txt の秒を進め、偽の date +%s は
+# その秒を返す。こうすると、長さの内の取りの回数が、待ちの秒だけで決まる（偽の docker を起こす手間・load の高さ・秒の境に依らない）。
+# 本物の時計で数えていた時は、load が高いと偽の docker を起こす手間が長さを食い、取りが期待より少なくなって落ちた。
+cat >"$work/bin/sleep" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in '' | *[!0-9]*) echo "偽の sleep: 整数の秒でない: $1" >&2; exit 2 ;; esac
+echo $(($(cat "$FAKE_DIR/clock.txt") + $1)) >"$FAKE_DIR/clock.txt"
+FAKE
+cat >"$work/bin/date" <<'FAKE'
+#!/usr/bin/env bash
+[ "$*" = +%s ] || { echo "偽の date: +%s のほかは知らない: $*" >&2; exit 2; }
+cat "$FAKE_DIR/clock.txt"
+FAKE
+chmod +x "$work/bin/docker" "$work/bin/sleep" "$work/bin/date"
+real_sleep=$(command -v sleep)
 
 a=public.ecr.aws/docker/library/rust:1-alpine@sha256:$(printf 'a%.0s' $(seq 1 64))
 b=ghcr.io/example/b@sha256:$(printf 'b%.0s' $(seq 1 64))
@@ -36,13 +51,14 @@ printf 'FROM scratch\n' >"$work/none"
 printf 'FROM public.ecr.aws/docker/library/rust:1-alpine\n' >"$work/nodigest"
 
 # $1 は場合の名、$2 は期待する exit、$3 は期待する docker pull の回数、$4 は出力に在るべき字（空なら見ない）、
-# $5 は偽の docker の筋書き、残りは script の引数。
+# $5 は偽の docker の筋書き、残りは script の引数。時計は場合ごとに 1000 秒から始める。
 expect() {
   local name=$1 want=$2 pulls=$3 text=$4 plan=$5 got=0 count
   shift 5
   printf '%s\n' "$plan" >"$work/plan.txt"
   : >"$work/calls.txt"
-  PATH="$work/bin:$PATH" FAKE_DIR="$work" PULL_IMAGE_WAIT=1 PULL_IMAGE_MAX_WAIT="${max:-60}" PULL_IMAGE_TRY_SECONDS=2 PULL_IMAGE_TOTAL_SECONDS="${total:-20}" \
+  echo 1000 >"$work/clock.txt"
+  PATH="$work/bin:$PATH" FAKE_DIR="$work" REAL_SLEEP="$real_sleep" PULL_IMAGE_WAIT=1 PULL_IMAGE_MAX_WAIT="${max:-60}" PULL_IMAGE_TRY_SECONDS=2 PULL_IMAGE_TOTAL_SECONDS="${total:-20}" \
     "$script" "$@" >"$work/out.txt" 2>&1 || got=$?
   count=$(grep -c '' "$work/calls.txt" || true)
   if [ "$got" = "$want" ] && [ "$count" = "$pulls" ] && { [ -z "$text" ] || grep -qF -- "$text" "$work/out.txt"; }; then

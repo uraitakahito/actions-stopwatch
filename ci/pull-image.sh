@@ -68,7 +68,10 @@ spare() {
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 [ -z "$contexts" ] || : >"$contexts"
-SECONDS=0
+# 長さは、時計（date +%s）で数える。bash の SECONDS でなく date で読むのは、試験（ci/test-pull-image.sh）が偽の date と sleep で
+# 時計を作り物にし、取りの回数を load の高さに依らずに決めるため（本物の時計で数えると、load が高い時に偽の docker を起こす手間が
+# 長さを食い、取りの回数が減って試験が揺れた）。
+started=$(date +%s)
 for ref in "${refs[@]}"; do
   src=$ref
   wait=$first_wait
@@ -95,7 +98,8 @@ for ref in "${refs[@]}"; do
         echo "::error::$src の registry が、取り元の IP の取りの量の上限で断った（待っても直らず、予備の取り先も無いので、やり直さない）"
         exit 1
       fi
-      echo "::warning::$src の registry が、取り元の IP の取りの量の上限で断った（始めから ${SECONDS} 秒）。予備の $next から同じ digest で取る"
+      spent=$(($(date +%s) - started))
+      echo "::warning::$src の registry が、取り元の IP の取りの量の上限で断った（始めから ${spent} 秒）。予備の $next から同じ digest で取る"
       src=$next
       wait=$first_wait
       continue
@@ -103,14 +107,15 @@ for ref in "${refs[@]}"; do
     why="誤りが返った"
     # 124 は timeout が切った印。TERM で終わらず KILL で切った時は 137。
     case "$code" in 124 | 137) why="${try_seconds} 秒で終わらないので切った" ;; esac
-    left=$((total_seconds - SECONDS))
+    spent=$(($(date +%s) - started))
+    left=$((total_seconds - spent))
     if [ "$left" -le 0 ]; then
-      echo "::error::$src を取れないまま ${SECONDS} 秒たった（終わりの回は、${why}）"
+      echo "::error::$src を取れないまま ${spent} 秒たった（終わりの回は、${why}）"
       exit 1
     fi
     [ "$wait" -le "$max_wait" ] || wait=$max_wait
     [ "$wait" -le "$left" ] || wait=$left
-    echo "::warning::$src を取り損ねた（${why}。始めから ${SECONDS} 秒）。${wait} 秒待って取り直す"
+    echo "::warning::$src を取り損ねた（${why}。始めから ${spent} 秒）。${wait} 秒待って取り直す"
     sleep "$wait"
     wait=$((wait * 2))
   done
