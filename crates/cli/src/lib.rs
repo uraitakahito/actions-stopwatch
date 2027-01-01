@@ -918,7 +918,10 @@ mod tests {
             error.starts_with("途中で止めた（残りの repo は見ていない）: "),
             "{error}"
         );
-        assert!(error.ends_with(" に戻る"), "{error}");
+        assert!(
+            error.contains("二次の制限") && error.ends_with(" に戻る"),
+            "{error}"
+        );
         // 名の順で初めの octo/broken で止まる。
         assert_eq!(
             stopped.shown,

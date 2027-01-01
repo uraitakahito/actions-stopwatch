@@ -65,6 +65,8 @@ pub enum Error {
         path: String,
         /// 聞きすぎで断られた時の、戻る時刻（UNIX 秒）。残りの回数を使い切った時も、二次の制限の時も。
         rate_limited_until: Option<i64>,
+        /// 聞きすぎの断りのうち、残りの回数を使い切った物か（偽なら二次の制限。字を分けるため）。
+        spent: bool,
         /// どう名乗って聞いたか（訳の字を分けるため）。
         named: Named,
     },
@@ -97,8 +99,16 @@ impl fmt::Display for Error {
             ),
             Self::Rejected {
                 rate_limited_until: Some(_),
+                spent: true,
                 ..
             } => write!(f, "GitHub に聞ける回数を使い切った"),
+            Self::Rejected {
+                rate_limited_until: Some(_),
+                ..
+            } => write!(
+                f,
+                "GitHub に待てと言われた（二次の制限。続けて速く聞きすぎた。回数はまだ残っている）"
+            ),
             Self::Rejected {
                 status,
                 path,
@@ -700,20 +710,17 @@ fn refused(
     now: OffsetDateTime,
     named: Named,
 ) -> Error {
-    let until = rate_limited_until(&reply(status, headers, body), now);
-    rejected(status, path, until, named)
+    let limit = rate_limited_until(&reply(status, headers, body), now);
+    rejected(status, path, limit, named)
 }
 
-fn rejected(
-    status: StatusCode,
-    path: &str,
-    rate_limited_until: Option<i64>,
-    named: Named,
-) -> Error {
+/// `limit` は、聞きすぎの断りの時の、戻る時刻と、残りの回数を使い切ったか。
+fn rejected(status: StatusCode, path: &str, limit: Option<(i64, bool)>, named: Named) -> Error {
     Error::Rejected {
         status,
         path: path.to_owned(),
-        rate_limited_until,
+        rate_limited_until: limit.map(|(until, _)| until),
+        spent: limit.is_some_and(|(_, spent)| spent),
         named,
     }
 }
@@ -749,15 +756,19 @@ fn reply(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Reply {
 /// 聞きすぎで断られた時だけ、戻る時刻を返す。最後の 1 回が 404 だった時も残りは 0 なので、断りかは `reply` で見る。
 /// 残りを使い切っていれば回数が戻る時刻、二次の制限なら待てと言われた長さの後（言われなければ GitHub の docs の
 /// とおり 1 分の後）。
-fn rate_limited_until(reply: &Reply, now: OffsetDateTime) -> Option<i64> {
+/// 使い切ったかも返す。
+fn rate_limited_until(reply: &Reply, now: OffsetDateTime) -> Option<(i64, bool)> {
     if !reply.over_limit {
         return None;
     }
-    let until = match (reply.remaining, reply.reset) {
-        (Some(0), Some(reset)) => reset,
-        _ => now + reply.retry_after.unwrap_or(time::Duration::MINUTE),
+    let (until, spent) = match (reply.remaining, reply.reset) {
+        (Some(0), Some(reset)) => (reset, true),
+        _ => (
+            now + reply.retry_after.unwrap_or(time::Duration::MINUTE),
+            false,
+        ),
     };
-    Some(until.unix_timestamp())
+    Some((until.unix_timestamp(), spent))
 }
 
 /// hyper の誤りは、訳（名前を引けない・証明書が合わない など）を内側の誤りに持つ。
@@ -790,14 +801,23 @@ mod tests {
             ("x-ratelimit-remaining", "0"),
             ("x-ratelimit-reset", "1000"),
         ];
-        assert_eq!(at(StatusCode::FORBIDDEN, &spent, ""), Some(1000));
-        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, &spent, ""), Some(1000));
+        assert_eq!(at(StatusCode::FORBIDDEN, &spent, ""), Some((1000, true)));
+        assert_eq!(
+            at(StatusCode::TOO_MANY_REQUESTS, &spent, ""),
+            Some((1000, true))
+        );
         // 二次の制限: 待てと言われた長さの後。言われなければ 1 分の後。
         let secondary = [("x-ratelimit-remaining", "40"), ("retry-after", "30")];
-        assert_eq!(at(StatusCode::FORBIDDEN, &secondary, ""), Some(530));
-        assert_eq!(at(StatusCode::TOO_MANY_REQUESTS, &[], ""), Some(560));
+        assert_eq!(
+            at(StatusCode::FORBIDDEN, &secondary, ""),
+            Some((530, false))
+        );
+        assert_eq!(
+            at(StatusCode::TOO_MANY_REQUESTS, &[], ""),
+            Some((560, false))
+        );
         let said = "You have exceeded a secondary rate limit";
-        assert_eq!(at(StatusCode::FORBIDDEN, &[], said), Some(560));
+        assert_eq!(at(StatusCode::FORBIDDEN, &[], said), Some((560, false)));
         // 権限が無い 403 と、残りが 0 の 404 は、聞きすぎではない。
         let left = [("x-ratelimit-remaining", "1")];
         assert_eq!(
