@@ -272,7 +272,7 @@ async fn a_renamed_repo_keeps_the_count_of_the_new_name() {
 async fn the_old_count_is_not_carried_over_by_the_migration() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("db");
-    // 0004 までの移行を当てた DB に、前の版が数と訳を書いていた。
+    // 0004 までの移行を当てた DB に、前のバージョンが数と訳を書いていた。
     let before = dir.path().join("migrations");
     tokio::fs::create_dir(&before).await.unwrap();
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");

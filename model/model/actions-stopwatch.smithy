@@ -125,7 +125,7 @@ structure Unavailable {
 @httpResponseTests([
     {
         id: "ActionsStopwatchGetHealthResponse"
-        documentation: "状態・版・今の時刻を返す"
+        documentation: "状態・バージョン・今の時刻を返す"
         protocol: restJson1
         code: 200
         headers: { "Content-Type": "application/json" }
@@ -143,7 +143,7 @@ operation GetHealth {
         @required
         status: String
 
-        /// server の版。
+        /// server のバージョン。
         @required
         version: String
 

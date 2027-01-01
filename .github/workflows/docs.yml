@@ -1,7 +1,7 @@
 name: docs
 
 # docs/ の本（mdBook）を作る。PR と main では作れるかを見るだけで、GitHub Pages に出すのは、
-# release の workflow（release.yml）から呼ばれた時と、手動で動かした時だけ（本の「動かす」が、まだ出ていない版を指さないように）。
+# release の workflow（release.yml）から呼ばれた時と、手動で動かした時だけ（本の「動かす」が、まだ出ていないバージョンを指さないように）。
 # path で絞らない（job docs は main の必須の check なので、飛ぶと merge が止まる）。
 
 on:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  # 道具の版。上げる時は、release の file（linux x86_64）の SHA-256 も一緒に上げる。
+  # 道具のバージョン。上げる時は、release の file（linux x86_64）の SHA-256 も一緒に上げる。
   MDBOOK_VERSION: 0.5.4
   MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: mdbook を入れる（版と checksum を固定）
+      - name: mdbook を入れる（バージョンと checksum を固定）
         run: |
           mkdir -p "$HOME/docs-tools/bin"
           curl -fsSL -o "$RUNNER_TEMP/mdbook.tar.gz" \
@@ -39,7 +39,7 @@ jobs:
       # mdbook は include の先が無くても ERROR の行を出すだけで exit 0 なので、ERROR・WARN の行が出たら落とす（ci/docs-build.sh）。
       - name: 本を作る
         run: ci/docs-build.sh
-      # 上の検査が、本物の mdbook の出力で欠けを当てるか（mdbook の版を上げて出力の形が変わった時に、黙って通らないように）。
+      # 上の検査が、本物の mdbook の出力で欠けを当てるか（mdbook のバージョンを上げて出力の形が変わった時に、黙って通らないように）。
       - name: 欠けた本で落ちるかを見る
         run: ci/test-docs-build.sh --with-mdbook
       - if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')

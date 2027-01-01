@@ -20,7 +20,7 @@ ignore-dev-dependencies = true
 private = { ignore = true }
 
 # LICENSE の file を持つが、cargo-about が読み当てられない crate。file と checksum を名指す
-# （file が変われば --fail で落ちる。版上げで落ちたら、新しい file を見て checksum を替える）。
+# （file が変われば --fail で落ちる。バージョンを上げて落ちたら、新しい file を見て checksum を替える）。
 # file も authors も無い crate は licenses/third-party-holders.txt に書く（ci/check-licenses.sh が見る）。
 # libm は aws-smithy-cbor → bigdecimal から入る。
 [libm.clarify]

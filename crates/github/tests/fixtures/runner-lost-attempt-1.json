@@ -58,7 +58,7 @@
      },
      {
       "number": 4,
-      "name": "gitleaks を入れる（版と checksum を固定）",
+      "name": "gitleaks を入れる（バージョンと checksum を固定）",
       "status": "completed",
       "conclusion": "success",
       "started_at": "2026-12-10T18:27:37Z",

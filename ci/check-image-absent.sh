@@ -3,7 +3,7 @@
 #   0 = 無い（registry が、その tag は無い（MANIFEST_UNKNOWN）と答えた）。置いてよい。
 #   1 = もうある。同じ tag を置き直さない。
 #   3 = 決められない（網・認証・registry の不調など）。CHECK_IMAGE_TRIES 回聞いても決まらない時。置かない。
-# 「聞けなかった」を「無い」と読むと、出した版の image を上書きしうるので、分からない時は止める。
+# 「聞けなかった」を「無い」と読むと、出したバージョンの image を上書きしうるので、分からない時は止める。
 # docker の「no such manifest」の字は、無い印に使わない: docker は、認証の落ち（401）や読めない答えを読み飛ばした後にも、
 # この字で終わる。--debug を付けると、registry が返した元の誤りが「continuing on error (<型>) <誤り>」の行に出るので、そちらを見る。
 # 見るのは、初めの誤りの行だけ（tag そのものへの答え）。tag が一覧（複数の CPU の image）を指し、中の 1 つが消えている時は、
@@ -25,7 +25,7 @@ trap 'rm -f "$log"' EXIT
 try=1
 while true; do
   if docker --debug manifest inspect "$ref" >/dev/null 2>"$log"; then
-    echo "NG: $ref は、もうある。同じ tag を置き直さない（版を上げて出し直す）" >&2
+    echo "NG: $ref は、もうある。同じ tag を置き直さない（バージョンを上げて出し直す）" >&2
     exit 1
   fi
   first=$(grep -m1 -E 'msg="(error |(not )?continuing on error )' "$log" || true)

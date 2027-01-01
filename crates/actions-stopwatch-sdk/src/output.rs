@@ -6,7 +6,7 @@
 pub struct GetHealthOutput {
     /// いつも `ok`。
     pub status: ::std::string::String,
-    /// server の版。
+    /// server のバージョン。
     pub version: ::std::string::String,
     /// server の今の時刻。
     pub now: ::aws_smithy_types::DateTime,
@@ -17,7 +17,7 @@ impl GetHealthOutput {
         use std::ops::Deref;
         self.status.deref()
     }
-    /// server の版。
+    /// server のバージョン。
     pub fn version(&self) -> &str {
         use std::ops::Deref;
         self.version.deref()
@@ -306,7 +306,7 @@ pub mod get_health_output {
             self.status = Some(input);
             self
         }
-        /// server の版。
+        /// server のバージョン。
         pub fn version(mut self, input: ::std::string::String) -> Self {
             self.version = Some(input);
             self
