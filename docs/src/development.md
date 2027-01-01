@@ -82,7 +82,7 @@ server は環境変数で決める: DB の path は `ACTIONS_STOPWATCH_DB`（必
 | `ACTIONS_STOPWATCH_DB` | DB の path（必ず渡す） |
 | `ACTIONS_STOPWATCH_APP_ID`・`ACTIONS_STOPWATCH_APP_KEY_FILE` | GitHub App の番号と、秘密鍵の file。認証が通らなくなると file を読み直すので、鍵は置き替えるだけでよい |
 | `ACTIONS_STOPWATCH_TOKEN` | App の代わりに使う token（手元の試し用）。App の 2 つと一緒には渡せない。値を環境変数で渡すので、子の process や container の設定に写りやすい。公開でない repo を測り続けるのには使わず、App を使う |
-| `ACTIONS_STOPWATCH_INTERVAL` | 動いている repo（1 時間の内に試みが始まったか終わった repo と、始まりから 1 日の内で終わっていない試みのある repo）の一覧を聞く間の秒数（10〜3600。既定は 120） |
+| `ACTIONS_STOPWATCH_INTERVAL` | 動いている repo（始まりから 1 日の内の試みが、1 時間の内に始まったか終わったか、まだ終わっていない repo）の一覧を聞く間の秒数（10〜3600。既定は 120） |
 | `ACTIONS_STOPWATCH_IDLE_INTERVAL` | 静かな repo の一覧を聞く間の秒数（10〜3600。既定は 900。`ACTIONS_STOPWATCH_INTERVAL` より短くできない）。静かな repo の新しい run は、この間ほど遅れて見つかり、その後は動いている repo として聞く |
 | `ACTIONS_STOPWATCH_CALLS` | 下の 4 つの窓の回数（既定は `10,40,350,2000`）。測る repo が多く、一覧だけでどれかの窓の半分を越えると、記録に警告が出る（前に動いていた repo と、新しく足した repo を、動いているとして見積もる） |
 

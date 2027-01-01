@@ -64,6 +64,17 @@ impl Api {
             .collect())
     }
 
+    /// 測っている repo の名（run を残しただけで測っていない repo は入れない）。
+    pub async fn measured(&self) -> Result<Vec<String>, String> {
+        let answer = self.client.list_repos().send().await;
+        let answer = answer.map_err(|e| self.describe(&e))?;
+        let measured = answer
+            .repos()
+            .iter()
+            .filter(|r| r.recorded_since().is_some());
+        Ok(measured.map(|repo| repo.name().to_owned()).collect())
+    }
+
     pub async fn remove_repo(&self, repo: &RepoName) -> Result<String, String> {
         let remove = self.client.remove_repo();
         let answer = remove.owner(repo.owner()).name(repo.name()).send().await;

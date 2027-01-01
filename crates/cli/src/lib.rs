@@ -4,6 +4,7 @@ mod api;
 mod check_app;
 mod private;
 mod probe;
+mod sync;
 
 use std::path::{Path, PathBuf};
 
@@ -99,6 +100,19 @@ enum RepoCommand {
         /// 記録もみな消してよい（付けなければ、何もせずに終わる）
         #[arg(long)]
         yes: bool,
+    },
+    /// GitHub App を入れた repo のうち、期間の内に run のあった物を、測る repo に足す（測っている repo は飛ばし、外しはしない）。App を入れていない repo は見ない
+    Sync {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[command(flatten)]
+        app: AppArgs,
+        /// run を探す期間（今から遡る）。repo ごとに、いちばん新しい run の作られた時か始まった時で見る
+        #[arg(long, value_enum, value_name = "PERIOD")]
+        active: sync::Active,
+        /// 足す repo を出すだけで、足さない
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -206,7 +220,7 @@ pub async fn run_with(
 ) -> Outcome {
     match cli.command {
         Command::CheckApp { app, repos } => check_app::run(&app, &repos, client, offset).await,
-        Command::Repo { command } => repo(command, offset).await.into(),
+        Command::Repo { command } => repo(command, client, now, offset).await,
         Command::Runs { api, repo, limit } => match Api::new(&api.url) {
             Ok(api) => api.runs(repo.as_ref(), limit, offset).await,
             Err(e) => Err(e),
@@ -292,7 +306,26 @@ async fn probe_app(args: &ProbeAppArgs) -> Result<App, String> {
     check_app::app(id, key_file).await
 }
 
-async fn repo(command: RepoCommand, offset: UtcOffset) -> Result<String, String> {
+async fn repo(
+    command: RepoCommand,
+    client: Client,
+    now: OffsetDateTime,
+    offset: UtcOffset,
+) -> Outcome {
+    if let RepoCommand::Sync {
+        api,
+        app,
+        active,
+        dry_run,
+    } = command
+    {
+        return sync::run(&app, &api.url, active, dry_run, client, now, offset).await;
+    }
+    ask_server(command, offset).await.into()
+}
+
+/// API の server に頼むだけの `repo` の命令。
+async fn ask_server(command: RepoCommand, offset: UtcOffset) -> Result<String, String> {
     match command {
         RepoCommand::Add { api, repo } => Api::new(&api.url)?.add_repo(&repo, offset).await,
         RepoCommand::List { api } => Api::new(&api.url)?.list_repos(offset).await,
@@ -306,6 +339,7 @@ async fn repo(command: RepoCommand, offset: UtcOffset) -> Result<String, String>
             repo,
             yes: true,
         } => Api::new(&api.url)?.remove_repo(&repo).await,
+        RepoCommand::Sync { .. } => unreachable!("repo が先に受ける"),
     }
 }
 
@@ -715,5 +749,188 @@ mod tests {
                 .contains("--app で GitHub App として認証すると読める")
         );
         assert!(!fake.heard()[0].contains("authorization:"));
+    }
+
+    /// 偽の GitHub。App を入れた repo は 6 つ。`limited` の間は、run の一覧を回数の使い切りで断る。
+    async fn github(limited: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Fake {
+        use std::sync::atomic::Ordering;
+        let run = |created: &str, started: &str| {
+            format!(
+                r#"{{"workflow_runs":[{{"id":9,"path":".github/workflows/ci.yml","run_number":7,"run_attempt":1,
+                "event":"push","head_branch":"main","head_commit":null,"status":"completed","conclusion":"success",
+                "html_url":"https://github.com/x","created_at":"{created}","run_started_at":"{started}",
+                "updated_at":"{started}"}}]}}"#
+            )
+        };
+        Fake::answering(move |request| {
+            let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
+            if path.ends_with("/access_tokens") {
+                return Reply::new(
+                    201,
+                    r#"{"token":"ghs_x","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","metadata":"read"}}"#,
+                );
+            }
+            if path.starts_with("/app/installations") {
+                return Reply::new(200, r#"[{"id":5,"account":{"login":"octo"},"permissions":{"actions":"read","metadata":"read"}}]"#);
+            }
+            if path.starts_with("/installation/repositories") {
+                let names = ["octo/rerun", "octo/Hello", "octo/busy", "octo/quiet", "octo/empty", "octo/broken", "octo/kept"];
+                let repos: Vec<String> = names.iter().map(|n| format!(r#"{{"full_name":"{n}"}}"#)).collect();
+                return Reply::new(200, format!(r#"{{"total_count":7,"repositories":[{}]}}"#, repos.join(",")));
+            }
+            if limited.load(Ordering::SeqCst) {
+                // 二次の制限。残りの回数は在るが、待てと言われる。
+                return Reply::new(403, r#"{"message":"You have exceeded a secondary rate limit"}"#)
+                    .header("x-ratelimit-remaining", 4000)
+                    .header("retry-after", 60);
+            }
+            match path.as_str() {
+                "/repos/octo/busy/actions/runs?per_page=1" => Reply::new(200, run("2026-12-16T23:00:00Z", "2026-12-16T23:00:00Z")),
+                "/repos/octo/kept/actions/runs?per_page=1" => Reply::new(200, run("2026-12-16T20:00:00Z", "2026-12-16T20:00:00Z")),
+                // 作られたのは前だが、期間の内に再実行された。
+                "/repos/octo/rerun/actions/runs?per_page=1" => Reply::new(200, run("2026-12-01T00:00:00Z", "2026-12-16T12:00:00Z")),
+                "/repos/octo/quiet/actions/runs?per_page=1" => Reply::new(200, run("2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z")),
+                "/repos/octo/empty/actions/runs?per_page=1" => Reply::new(200, r#"{"workflow_runs":[]}"#),
+                _ => Reply::new(404, r#"{"message":"Not Found"}"#),
+            }
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn sync_adds_the_repos_that_ran_within_the_period() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let key_file = dir.path().join("app.pem");
+        tokio::fs::write(&key_file, fake_key::pem(&["2048"]).await)
+            .await
+            .unwrap();
+        let store = Store::open(&dir.path().join("db")).await.unwrap();
+        let hello: RepoName = "octo/hello".parse().unwrap();
+        store
+            .add_repo(&hello, datetime!(2026-12-01 00:00 UTC))
+            .await
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = format!("http://{}", listener.local_addr().unwrap());
+        let router = actions_stopwatch_server::app(store.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        // run を残しただけで、測っていない repo。
+        let kept: RepoName = "octo/kept".parse().unwrap();
+        let attempt = actions_stopwatch_core::run::Attempt {
+            run_id: 1,
+            number: 1,
+            run_number: 1,
+            workflow: ".github/workflows/ci.yml".into(),
+            event: "push".into(),
+            branch: None,
+            commit_title: None,
+            status: actions_stopwatch_core::timing::Status::InProgress,
+            conclusion: None,
+            url: "https://github.com/octo/kept/actions/runs/1".into(),
+            started_at: datetime!(2026-12-10 00:00 UTC),
+            updated_at: datetime!(2026-12-10 00:01 UTC),
+        };
+        let seen = datetime!(2026-12-10 00:02 UTC);
+        store.save(&kept, &attempt, &[], seen).await.unwrap();
+        let limited = Arc::new(AtomicBool::new(false));
+        let fake = github(limited.clone()).await;
+        let sync = async |flags: &[&str]| {
+            let key = key_file.to_str().unwrap();
+            let args = [
+                "actions-stopwatch",
+                "repo",
+                "sync",
+                "--active",
+                "24h",
+                "--api",
+                &api,
+            ];
+            let app = ["--app-id=42", "--app-key-file", key];
+            let cli = Cli::parse_from(args.iter().chain(&app).chain(flags));
+            let now = datetime!(2026-12-17 00:10 UTC);
+            run_with(cli, Client::at(&fake.base), now, UtcOffset::UTC).await
+        };
+        let names = async || -> Vec<String> {
+            let repos = store.repos().await.unwrap();
+            repos
+                .into_iter()
+                .map(|repo| repo.name.to_string())
+                .collect()
+        };
+
+        let tried = sync(&["--dry-run"]).await;
+        let lines: Vec<&str> = tried.shown.lines().collect();
+        assert_eq!(lines.len(), 5, "{}", tried.shown);
+        assert!(
+            lines[0].starts_with("読めない  octo/broken  "),
+            "{}",
+            tried.shown
+        );
+        assert_eq!(lines[1], "足す予定  octo/busy  最後の run 12-16 23:00:00");
+        // 測っていない repo も、期間の内なら足す。
+        assert_eq!(lines[2], "足す予定  octo/kept  最後の run 12-16 20:00:00");
+        assert_eq!(lines[3], "足す予定  octo/rerun  最後の run 12-16 12:00:00");
+        assert_eq!(
+            lines[4],
+            "足す予定 3・測っている 1・期間の外 2・読めない 1（--dry-run なので足していない）"
+        );
+        assert_eq!(
+            tried.error.unwrap(),
+            "1 個の repo を読めなかったか、足せなかった"
+        );
+        assert_eq!(names().await, ["octo/hello", "octo/kept"]);
+        assert!(store.repos().await.unwrap()[1].recorded_since.is_none());
+
+        let added = sync(&[]).await;
+        assert!(
+            added.shown.contains("足した  octo/busy  "),
+            "{}",
+            added.shown
+        );
+        assert!(
+            added
+                .shown
+                .ends_with("足した 3・測っている 1・期間の外 2・読めない 1\n")
+        );
+        let names_now = names().await;
+        assert_eq!(
+            names_now,
+            ["octo/busy", "octo/hello", "octo/kept", "octo/rerun"]
+        );
+        let repos = store.repos().await.unwrap();
+        assert!(repos.iter().all(|repo| repo.recorded_since.is_some()));
+        // 測っている repo には、run を聞かない。
+        let asked = fake.paths();
+        assert!(
+            !asked
+                .iter()
+                .any(|p| p.contains("/octo/Hello/") || p.contains("/octo/hello/"))
+        );
+
+        // GitHub に待てと言われたら（二次の制限でも）、残りは聞かずに止まる。
+        limited.store(true, Ordering::SeqCst);
+        let before = fake.paths().len();
+        let stopped = sync(&[]).await;
+        let error = stopped.error.unwrap();
+        assert!(
+            error.starts_with("途中で止めた（残りの repo は見ていない）: "),
+            "{error}"
+        );
+        assert!(
+            error.contains("二次の制限") && error.ends_with(" に戻る"),
+            "{error}"
+        );
+        // 名の順で初めの octo/broken で止まる。
+        assert_eq!(
+            stopped.shown,
+            "足した 0・測っている 0・期間の外 0・読めない 0\n"
+        );
+        let runs = fake.paths()[before..]
+            .iter()
+            .filter(|p| p.contains("/actions/runs"))
+            .count();
+        assert_eq!(runs, 1);
     }
 }
